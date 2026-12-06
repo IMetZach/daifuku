@@ -15,6 +15,8 @@ type config struct {
 	profile      string
 	queryTimeout time.Duration
 	querySet     bool
+	mouse        MouseTracking
+	mouseSet     bool
 }
 
 // Option configures Open.
@@ -48,6 +50,26 @@ func WithSize(width, height int) Option {
 		c.width = width
 		c.height = height
 		c.sizeSet = true
+	}
+}
+
+// MouseTracking selects pointer reporting on profiles that support SGR 1006.
+type MouseTracking int
+
+const (
+	// MouseButtons is button-event tracking (1002): press, release, and drag.
+	MouseButtons MouseTracking = iota
+	// MouseAny adds motion with no button down (1003).
+	MouseAny
+	// MouseOff disables mouse reporting.
+	MouseOff
+)
+
+// WithMouse overrides the profile's mouse mode. The Linux console stays off.
+func WithMouse(mode MouseTracking) Option {
+	return func(c *config) {
+		c.mouse = mode
+		c.mouseSet = true
 	}
 }
 

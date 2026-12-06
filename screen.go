@@ -102,6 +102,19 @@ func Open(opts ...Option) (*Screen, error) {
 			prof = p
 		}
 	}
+	if cfg.mouseSet {
+		switch cfg.mouse {
+		case MouseOff:
+			prof.Mouse = profile.MouseNone
+			prof.Motion = false
+		case MouseAny:
+			if prof.Mouse == profile.MouseSGR {
+				prof.Motion = true
+			}
+		case MouseButtons:
+			prof.Motion = false
+		}
+	}
 	s := &Screen{
 		in:     cfg.in,
 		out:    cfg.out,
@@ -400,7 +413,7 @@ func (s *Screen) readFD(fd int) {
 		}
 	}
 	if len(s.preload) > 0 {
-		if !s.dispatch(parser.Push(s.preload)) {
+		if !s.dispatchReports(parser.PushReports(s.preload)) {
 			return
 		}
 		s.preload = nil
@@ -428,7 +441,7 @@ func (s *Screen) readFD(fd int) {
 
 		n, err := term.PollRead(fd, buf, wait)
 		if n > 0 {
-			if !s.dispatch(parser.Push(buf[:n])) {
+			if !s.dispatchReports(parser.PushReports(buf[:n])) {
 				return
 			}
 			if parser.Pending() {
@@ -453,18 +466,36 @@ func (s *Screen) readFD(fd int) {
 }
 
 func (s *Screen) flushPending(p *input.Parser, pendingAt *time.Time) bool {
-	keys := p.Flush()
+	ok := s.dispatchReports(p.FlushReports())
 	if p.Pending() {
 		*pendingAt = time.Now()
 	} else {
 		*pendingAt = time.Time{}
 	}
-	return s.dispatch(keys)
+	return ok
 }
 
-func (s *Screen) dispatch(keys []input.Key) bool {
-	for _, k := range keys {
-		if !s.emit(KeyEvent{Key: k}) {
+func (s *Screen) dispatchReports(rs []input.Report) bool {
+	for _, r := range rs {
+		var ev Event
+		switch r.Kind {
+		case input.ReportKey:
+			ev = KeyEvent{Key: r.Key}
+		case input.ReportMouse:
+			ev = MouseEvent{
+				X: r.Mouse.X, Y: r.Mouse.Y,
+				Button: MouseButton(r.Mouse.Button),
+				Action: MouseAction(r.Mouse.Action),
+				Mod:    r.Mouse.Mod,
+			}
+		case input.ReportPaste:
+			ev = PasteEvent{Text: r.Text}
+		case input.ReportFocus:
+			ev = FocusEvent{Focused: r.Focused}
+		default:
+			continue
+		}
+		if !s.emit(ev) {
 			return false
 		}
 	}

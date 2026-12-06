@@ -187,6 +187,34 @@ func TestScreenKeys(t *testing.T) {
 	}
 }
 
+func TestScreenMousePasteFocus(t *testing.T) {
+	s, _, pw := openTest(t, 20, 8)
+	if _, err := pw.Write([]byte("\x1b[<0;2;3M")); err != nil {
+		t.Fatal(err)
+	}
+	ev := readEvent(t, s)
+	me, ok := ev.(MouseEvent)
+	if !ok || me.Action != MousePress || me.X != 1 || me.Y != 2 || me.Button != ButtonLeft {
+		t.Fatalf("%#v", ev)
+	}
+	if _, err := pw.Write([]byte("\x1b[200~yo\x1b[201~")); err != nil {
+		t.Fatal(err)
+	}
+	ev = readEvent(t, s)
+	paste, ok := ev.(PasteEvent)
+	if !ok || paste.Text != "yo" {
+		t.Fatalf("%#v", ev)
+	}
+	if _, err := pw.Write([]byte("\x1b[I")); err != nil {
+		t.Fatal(err)
+	}
+	ev = readEvent(t, s)
+	focus, ok := ev.(FocusEvent)
+	if !ok || !focus.Focused {
+		t.Fatalf("%#v", ev)
+	}
+}
+
 func TestScreenLoneEscape(t *testing.T) {
 	s, _, pw := openTest(t, 10, 3)
 	if _, err := pw.Write([]byte{0x1b}); err != nil {

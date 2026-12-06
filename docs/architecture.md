@@ -167,6 +167,14 @@ A real backend, beside `internal/term` under a `windows` build tag, needs:
 - Restore the saved modes on exit, on panic, and on `CTRL_C_EVENT` / `CTRL_BREAK_EVENT`. Those are console control events, not POSIX signals.
 - ConPTY matters for hosts that embed a console. The first backend can target a real console handle and leave ConPTY to a later pass.
 
+## Mouse, paste, and focus
+
+SGR 1006 is the only mouse encoding. The profile enables button-event tracking (`CSI ? 1002 h`) together with `CSI ? 1006 h`. `WithMouse(MouseAny)` uses 1003 instead. `WithMouse(MouseOff)` and the Linux console enable nothing. Modes 9, 1001, 1005, and 1015 are never turned on. Shutdown sends the matching `l` sequences, including 1003 and 1006, so the next process does not inherit reporting.
+
+Reports are `MouseEvent`s: press, release (`m` rather than a shared release code), drag (button plus the 32-bit), motion with no button, and wheel (button values 64–67). Coordinates are zero-based cells. Shift, Alt, and Ctrl are the xterm bits 4, 8, and 16. Pixel encoding (1016) waits for a positive DECRQM and is not enabled in this phase.
+
+Bracketed paste (`CSI ? 2004 h` on profiles that list it) arrives as one `PasteEvent` between `CSI 200 ~` and `CSI 201 ~`. Focus (`CSI ? 1004 h`) is `FocusEvent` for `CSI I` and `CSI O` with no parameters. A paste that never closes is flushed when the escape timer fires, so it cannot stall the read loop.
+
 ## Color and attributes
 
 Every SGR sequence the diff emits starts with `CSI 0 m`. That is the whole reset: bold is not cleared with SGR 21, and the bytes never include SGR 10, SI, or `ESC ( B`. SGR 21 is sent only for double underline, and only when the profile says the terminal uses the ECMA-48 meaning. Curly, dotted, and dashed underlines are `CSI 4 : 3 m`, `4 : 4`, and `4 : 5` when the profile lists them, otherwise a single underline.
