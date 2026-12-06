@@ -33,6 +33,17 @@ const (
 	Strike    = cell.Strike
 )
 
+// UnderlineStyle selects a single, double, curly, dotted, or dashed underline.
+type UnderlineStyle = cell.UnderlineStyle
+
+const (
+	UnderlineSingle = cell.UnderlineSingle
+	UnderlineDouble = cell.UnderlineDouble
+	UnderlineCurly  = cell.UnderlineCurly
+	UnderlineDotted = cell.UnderlineDotted
+	UnderlineDashed = cell.UnderlineDashed
+)
+
 // ANSI palette indexes. Pass them to Indexed. Bright colors are 8-15.
 const (
 	Black uint8 = iota
@@ -57,6 +68,6 @@ const (
 // numbers; 16-255 use the 256-color form.
 func Indexed(n uint8) Color { return cell.Indexed(n) }
 
-// RGB returns a 24-bit color. Terminals that cannot show it are not probed
-// in this phase; the sequence is emitted anyway.
+// RGB returns a 24-bit color. Open downgrades it to the terminal profile's
+// depth: 256-color cube, then 16, then 8, then default when NO_COLOR is set.
 func RGB(r, g, b uint8) Color { return cell.RGB(r, g, b) }

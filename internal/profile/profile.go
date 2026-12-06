@@ -59,7 +59,10 @@ type Profile struct {
 	DoubleUnderline  bool
 	UnderlineStyles  bool
 	BrightBackground bool
-	Smkx             bool
+	// SimulateAttrs is set for the Linux console, where underline and dim
+	// are drawn with color and cannot be combined with an explicit color.
+	SimulateAttrs bool
+	Smkx          bool
 	// Monochrome is set when NO_COLOR is present. Other fields stay.
 	Monochrome bool
 }
@@ -424,6 +427,7 @@ func linuxConsole() Profile {
 		QueriesOK:        false,
 		Italics:          false,
 		BrightBackground: false, // SGR 100–107 do not set a bright background
+		SimulateAttrs:    true,
 		Smkx:             false,
 	}
 }

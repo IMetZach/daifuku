@@ -167,6 +167,20 @@ A real backend, beside `internal/term` under a `windows` build tag, needs:
 - Restore the saved modes on exit, on panic, and on `CTRL_C_EVENT` / `CTRL_BREAK_EVENT`. Those are console control events, not POSIX signals.
 - ConPTY matters for hosts that embed a console. The first backend can target a real console handle and leave ConPTY to a later pass.
 
+## Color and attributes
+
+Every SGR sequence the diff emits starts with `CSI 0 m`. That is the whole reset: bold is not cleared with SGR 21, and the bytes never include SGR 10, SI, or `ESC ( B`. SGR 21 is sent only for double underline, and only when the profile says the terminal uses the ECMA-48 meaning. Curly, dotted, and dashed underlines are `CSI 4 : 3 m`, `4 : 4`, and `4 : 5` when the profile lists them, otherwise a single underline.
+
+Default colors stay default (`CSI 0 m`, not `CSI 37 ; 40 m`). Indexed 0–7 use `30–37` / `40–47`, 8–15 use `90–97` / `100–107`, and 16–255 use `38 ; 5` / `48 ; 5`. The Linux console does not get a bright background, so indexes 8–15 in the background become 0–7. RGB is emitted in the profile's syntax:
+
+- semicolon `38 ; 2 ; R ; G ; B` for Alacritty, VTE, mintty, and unknown/`COLORTERM` terminals
+- colon with an empty color-space field `38 : 2 : : R : G : B` for xterm-direct, foot, WezTerm, Konsole, iTerm2, and Windows Terminal
+- kitty's `38 : 2 : R : G : B` without the empty field
+
+If the profile's depth is lower, RGB is quantized to the 256-color cube, then to 16, then to 8. `NO_COLOR` drops color and keeps attributes. Screen 4 strips italics. The Linux console strips underline and dim when the cell also has an explicit color, because those attributes are simulated with color there.
+
+When the profile has `bce`, a run of default blanks is erased with EL. Kitty, tmux, screen, the Linux console, and any unverified row do not: the diff writes spaces so the erase does not ignore the cell background. Kitty's "nudge the default background RGB by one" trick is not implemented; it needs the user's default background, which we do not query.
+
 ## Terminal profiles (`internal/profile`)
 
 The capability layer is a table this program owns, not a terminfo lookup.
