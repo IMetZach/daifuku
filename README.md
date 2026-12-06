@@ -4,9 +4,9 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Status
 
-**Phase 1.** Raw mode, the alternate screen, a virtual cell buffer with diff-based updates, keyboard events, and resize are implemented and tested. The API is still young and may change.
+**Phase 2, in progress.** Raw mode, the alternate screen, a virtual cell buffer with diff-based updates, keyboard events, resize, and Unicode column width (CJK, emoji, combining marks, ZWJ) are implemented. The API is still young and may change.
 
-Not in this phase: terminfo and capability probes, SGR mouse, real Unicode width, planes or layers, and a Windows console backend. See [docs/architecture.md](docs/architecture.md) for the layout and the planned next steps.
+Still open: terminal profiles and color-depth detection, SGR mouse, and a Windows console backend. Planes and layers are phase 3. See [docs/architecture.md](docs/architecture.md).
 
 `CGO_ENABLED` stays `0`. The module does not import C.
 
@@ -73,7 +73,7 @@ The public API is this module root: `Open`, `Screen`, styles, keys, and events. 
 | `internal/caps` | xterm/DEC sequences; the seam for terminfo later |
 | `internal/cell` | Cell grid and diff |
 | `internal/input` | Byte stream to key events |
-| `internal/width` | Column width (one column per printable rune for now) |
+| `internal/width` | Unicode 15.0.0 column width (grapheme clusters) |
 
 ## License
 

@@ -40,7 +40,7 @@ Do not add files under `docs/compat/`. That directory is a separate terminal-qui
 - Keep `CGO_ENABLED=0`. Do not import `C` or add a dependency that does.
 - Dependencies beyond `golang.org/x/sys` and `golang.org/x/term` need a reason. Prefer the standard library.
 - Diff output is part of the contract. If you change cursor motion or SGR, update the golden strings in `internal/cell/diff_test.go` and say why in the commit.
-- Phase 1 width is intentionally wrong for wide Unicode. `TestPhase1PrintableIsOneColumn` exists so a real width implementation has to update it on purpose, together with property tests.
+- Column width comes from `github.com/rivo/uniseg` (Unicode 15.0.0). Do not call C `wcwidth`. Property tests live in `internal/width`.
 - `Close` must stay idempotent and must keep restoring the terminal on panic and on SIGINT/SIGTERM. Add a test if you change that path.
 - One `Screen` per process.
 

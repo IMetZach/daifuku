@@ -3,6 +3,7 @@ package cell
 import (
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/IMetZach/daifuku/internal/caps"
 	"github.com/IMetZach/daifuku/internal/width"
@@ -55,45 +56,86 @@ func (d *Display) Clear() {
 }
 
 // SetCell stores r at x, y. Coordinates are zero-based; the origin is the
-// top left. Out-of-range cells and non-printing runes are ignored. The rune
-// must fit in the remaining columns.
+// top left. Out-of-range cells and zero-width scalars are ignored. A wide
+// rune occupies Width columns and must fit on the rest of the row; the
+// cells after the first are continuations.
 func (d *Display) SetCell(x, y int, r rune, st Style) {
-	if x < 0 || y < 0 || y >= d.front.h || x >= d.front.w {
+	if r == utf8.RuneError {
 		return
 	}
-	rw := width.Rune(r)
-	if rw < 1 || x+rw > d.front.w {
-		return
-	}
-	d.front.set(x, y, Cell{
-		Rune:  r,
-		Attr:  st.Attr,
-		FG:    st.FG,
-		BG:    st.BG,
-		Width: rw,
-	})
+	d.place(x, y, string(r), width.Rune(r), st)
 }
 
-// SetString writes text at x, y in a single row. It does not wrap, and it
-// does not interpret control characters; those runes are skipped. Text that
-// would pass the right edge is clipped. An out-of-range row is ignored.
+// SetString writes text at x, y in a single row. It does not wrap. Text is
+// split into grapheme clusters, so combining marks, variation selectors, and
+// ZWJ sequences stay on one cell. Clusters that would pass the right edge
+// are clipped. An out-of-range row is ignored.
 func (d *Display) SetString(x, y int, text string, st Style) {
-	if x < 0 || y < 0 || y >= d.front.h {
+	if y < 0 || y >= d.front.h {
 		return
 	}
-	for _, r := range text {
-		if x >= d.front.w {
-			return
-		}
-		rw := width.Rune(r)
-		if rw < 1 {
+	for _, g := range width.Graphemes(text) {
+		if g.Width < 1 {
 			continue
 		}
-		if x+rw > d.front.w {
+		if x >= d.front.w || x+g.Width > d.front.w {
 			return
 		}
-		d.SetCell(x, y, r, st)
-		x += rw
+		d.place(x, y, g.Text, g.Width, st)
+		x += g.Width
+	}
+}
+
+// place writes a grapheme and its continuation cells, clearing any wide
+// cluster those columns previously belonged to.
+func (d *Display) place(x, y int, cluster string, w int, st Style) {
+	if x < 0 || y < 0 || y >= d.front.h || x >= d.front.w || w < 1 || x+w > d.front.w {
+		return
+	}
+	for i := 0; i < w; i++ {
+		d.clearWide(x+i, y)
+	}
+	r, _ := utf8.DecodeRuneInString(cluster)
+	d.front.set(x, y, Cell{
+		Cluster: cluster,
+		Rune:    r,
+		Attr:    st.Attr,
+		FG:      st.FG,
+		BG:      st.BG,
+		Width:   w,
+	})
+	for i := 1; i < w; i++ {
+		d.front.set(x+i, y, Cell{Width: 0})
+	}
+}
+
+// clearWide blanks a wide cluster that covers x, whether x is the primary
+// cell or one of its continuations.
+func (d *Display) clearWide(x, y int) {
+	start := x
+	c := d.front.at(x, y)
+	if c.Width == 0 {
+		for i := x - 1; i >= 0; i-- {
+			p := d.front.at(i, y)
+			if p.Width > 1 && i+p.Width > x {
+				start = i
+				c = p
+				break
+			}
+			if p.Width != 0 {
+				return
+			}
+		}
+	}
+	if c.Width <= 1 {
+		return
+	}
+	end := start + c.Width
+	if end > d.front.w {
+		end = d.front.w
+	}
+	for i := start; i < end; i++ {
+		d.front.set(i, y, blankCell())
 	}
 }
 
@@ -144,6 +186,13 @@ func (d *Display) Flush(w io.Writer) error {
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; {
 			cur := d.front.at(x, y)
+			if cur.Width == 0 {
+				// Continuation of a wide cluster. The primary cell emits
+				// the grapheme and accounts for these columns.
+				next.set(x, y, cur)
+				x++
+				continue
+			}
 			if cur == next.at(x, y) {
 				x++
 				continue
@@ -165,15 +214,22 @@ func (d *Display) Flush(w io.Writer) error {
 				pen = st
 				penKnown = true
 			}
-			r := cur.Rune
-			if r == 0 {
-				r = ' '
+			text := cur.Cluster
+			if text == "" {
+				r := cur.Rune
+				if r == 0 {
+					r = ' '
+				}
+				text = string(r)
 			}
-			b.WriteRune(r)
+			b.WriteString(text)
 			next.set(x, y, cur)
 			adv := cur.Width
 			if adv < 1 {
 				adv = 1
+			}
+			for i := 1; i < adv && x+i < width; i++ {
+				next.set(x+i, y, d.front.at(x+i, y))
 			}
 			if x+adv >= width {
 				// Writing the last column arms xterm's pending wrap. The
