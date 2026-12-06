@@ -1,0 +1,102 @@
+// Package cell is the screen engine: a grid of cells and a diff that emits
+// the smallest practical sequence of cursor moves, SGR, and erase commands.
+//
+// A later phase can stack notcurses-style planes above Display. The
+// compositor would flatten planes into this grid and keep using Flush.
+package cell
+
+// Attr is a bitmask of character attributes. Values match the SGR numbers
+// emitted by the diff, not a terminfo bit layout.
+type Attr uint16
+
+const (
+	Bold Attr = 1 << iota
+	Dim
+	Italic
+	Underline
+	Blink
+	Reverse
+	Strike
+)
+
+// ColorKind selects how a Color is encoded.
+type ColorKind uint8
+
+const (
+	// ColorDefault is the terminal's default foreground or background.
+	ColorDefault ColorKind = iota
+	// ColorIndexed is a palette index. 0-15 use the classic ANSI SGR
+	// numbers; 16-255 use 256-color form 38;5 / 48;5.
+	ColorIndexed
+	// ColorRGB is a 24-bit color, emitted as 38;2 / 48;2. Terminals that
+	// cannot show it are a capability-layer concern; this phase does not
+	// probe COLORTERM.
+	ColorRGB
+)
+
+// Color is a foreground or background. The zero value is the default color.
+type Color struct {
+	Kind    ColorKind
+	Index   uint8
+	R, G, B uint8
+}
+
+// Indexed returns a palette color. n is the 0-255 index.
+func Indexed(n uint8) Color {
+	return Color{Kind: ColorIndexed, Index: n}
+}
+
+// RGB returns a 24-bit color.
+func RGB(r, g, b uint8) Color {
+	return Color{Kind: ColorRGB, R: r, G: g, B: b}
+}
+
+// Style is the presentation of one cell. The zero Style is the terminal
+// default: no attributes, default colors.
+type Style struct {
+	Attr Attr
+	FG   Color
+	BG   Color
+}
+
+// WithAttr returns a copy with a OR-ed into the attribute mask.
+func (s Style) WithAttr(a Attr) Style {
+	s.Attr |= a
+	return s
+}
+
+// WithFG returns a copy with the foreground replaced.
+func (s Style) WithFG(c Color) Style {
+	s.FG = c
+	return s
+}
+
+// WithBG returns a copy with the background replaced.
+func (s Style) WithBG(c Color) Style {
+	s.BG = c
+	return s
+}
+
+// Cell is one grid position. Width is the number of columns the rune
+// occupies. Phase 1 stores 1 for every printable rune. A later Unicode
+// phase will store 2 for wide runes and 0 for the continuation cell that
+// follows them.
+type Cell struct {
+	Rune  rune
+	Attr  Attr
+	FG    Color
+	BG    Color
+	Width int
+}
+
+func (c Cell) style() Style {
+	return Style{Attr: c.Attr, FG: c.FG, BG: c.BG}
+}
+
+func blankCell() Cell {
+	return Cell{Rune: ' ', Width: 1}
+}
+
+func isBlank(c Cell) bool {
+	return (c.Rune == ' ' || c.Rune == 0) && c.Attr == 0 && c.FG.Kind == ColorDefault && c.BG.Kind == ColorDefault
+}
