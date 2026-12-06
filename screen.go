@@ -1,0 +1,382 @@
+package daifuku
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/IMetZach/daifuku/internal/caps"
+	"github.com/IMetZach/daifuku/internal/cell"
+	"github.com/IMetZach/daifuku/internal/input"
+	"github.com/IMetZach/daifuku/internal/term"
+)
+
+const (
+	defaultCols  = 80
+	defaultRows  = 24
+	eventBuf     = 128
+	escDelay     = 50 * time.Millisecond
+	pollInterval = 50 * time.Millisecond
+)
+
+// Screen is a terminal drawing surface. Methods are safe to call from one
+// goroutine while Events is received on another. Do not call the drawing
+// methods concurrently with each other.
+//
+// The zero Screen is not useful; use Open. A single Screen per process is
+// supported, because signal handlers are process-wide.
+type Screen struct {
+	mu          sync.Mutex
+	in          io.Reader
+	out         io.Writer
+	fd          int
+	seq         caps.Set
+	state       *term.State
+	entered     bool
+	closed      bool
+	engine      *cell.Display
+	events      chan Event
+	quit        chan struct{}
+	sigs        chan os.Signal
+	wg          sync.WaitGroup
+	closeOnce   sync.Once
+	restoreOnce sync.Once
+}
+
+// Open takes over the terminal on stdin and stdout.
+//
+// It puts the terminal in raw mode, switches to the alternate screen, and
+// hides the cursor. Keys and resize notifications are delivered on Events.
+// Close restores the previous terminal state and is safe to call more than
+// once, including on a nil Screen.
+//
+// The terminal is restored in three cases:
+//
+//   - Close, including a deferred Close when the calling goroutine panics
+//   - SIGINT and SIGTERM, which restore immediately and then arrive as a
+//     SignalEvent (the program should exit without drawing)
+//   - a panic in the input or signal goroutine, which restores before the
+//     process crashes
+//
+// Do not call os.Exit while a screen is open; it skips deferred Close.
+// Ctrl-C is delivered as a KeyEvent (raw mode disables ISIG) and also, if
+// a SIGINT arrives from outside the process, as a SignalEvent.
+//
+// Linux and macOS are the tested targets. Other Unix systems use the same
+// POSIX path but are not in CI. Windows has no backend yet.
+func Open(opts ...Option) (*Screen, error) {
+	cfg := config{
+		in:     os.Stdin,
+		out:    os.Stdout,
+		manage: true,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+	if cfg.in == nil || cfg.out == nil {
+		return nil, errors.New("daifuku: nil input or output")
+	}
+	inFile, ok := cfg.in.(*os.File)
+	if !ok {
+		return nil, errors.New("daifuku: input must be an *os.File")
+	}
+	if cfg.sizeSet && (cfg.width < 1 || cfg.height < 1) {
+		return nil, errors.New("daifuku: size must be positive")
+	}
+
+	s := &Screen{
+		in:     cfg.in,
+		out:    cfg.out,
+		fd:     -1,
+		seq:    caps.XTerm(),
+		events: make(chan Event, eventBuf),
+		quit:   make(chan struct{}),
+	}
+
+	if cfg.manage {
+		if !term.Available() {
+			return nil, fmt.Errorf("%w (%s)", ErrUnsupportedOS, runtime.GOOS)
+		}
+		fd := int(inFile.Fd())
+		if !term.IsTerminal(fd) {
+			return nil, ErrNotATerminal
+		}
+		st, err := term.MakeRaw(fd)
+		if err != nil {
+			return nil, fmt.Errorf("daifuku: raw mode: %w", err)
+		}
+		s.state = st
+		s.fd = fd
+		if !cfg.sizeSet {
+			w, h, err := term.GetSize(fd)
+			if err != nil || w < 1 || h < 1 {
+				// The size probe can fail or report 0x0 before the first
+				// SIGWINCH. 80x24 is only the initial grid; a resize event
+				// replaces it.
+				w, h = defaultCols, defaultRows
+			}
+			cfg.width, cfg.height = w, h
+		}
+	} else if !cfg.sizeSet {
+		cfg.width, cfg.height = defaultCols, defaultRows
+	}
+
+	if _, err := io.WriteString(s.out, s.seq.Enter()); err != nil {
+		if s.state != nil {
+			_ = s.state.Restore()
+		}
+		return nil, fmt.Errorf("daifuku: enter alternate screen: %w", err)
+	}
+	s.entered = true
+	s.engine = cell.NewDisplay(cfg.width, cfg.height)
+
+	s.wg.Add(1)
+	go s.readLoop()
+	if cfg.manage {
+		s.startSignals()
+	}
+	return s, nil
+}
+
+// Close leaves the alternate screen, shows the cursor, and restores the
+// termios state captured by Open. It is safe to call more than once and on
+// a nil Screen. A deferred Close runs when the calling goroutine panics.
+func (s *Screen) Close() error {
+	if s == nil {
+		return nil
+	}
+	s.closeOnce.Do(func() {
+		close(s.quit)
+		s.wg.Wait()
+		s.restore()
+	})
+	return nil
+}
+
+// Size returns the grid width and height in cells.
+func (s *Screen) Size() (width, height int) {
+	if s == nil {
+		return 0, 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engine == nil {
+		return 0, 0
+	}
+	return s.engine.Size()
+}
+
+// Clear blanks the front buffer. The terminal updates on the next Flush.
+func (s *Screen) Clear() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.engine == nil {
+		return
+	}
+	s.engine.Clear()
+}
+
+// SetCell sets the rune and style at x, y. Coordinates are zero-based and
+// the origin is the top left. Cells outside the grid are ignored, as are
+// non-printing runes.
+//
+// Every printable rune occupies one column in this phase, including CJK
+// characters and emoji. A later phase will measure real Unicode width.
+func (s *Screen) SetCell(x, y int, r rune, st Style) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.engine == nil {
+		return
+	}
+	s.engine.SetCell(x, y, r, st)
+}
+
+// SetString writes text on one row starting at x, y. It does not wrap.
+// Text past the right edge is clipped, and control characters are skipped.
+func (s *Screen) SetString(x, y int, text string, st Style) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.engine == nil {
+		return
+	}
+	s.engine.SetString(x, y, text, st)
+}
+
+// Flush writes the pending diff to the terminal. Unchanged cells are not
+// rewritten. After Close or a SignalEvent, Flush returns ErrClosed.
+func (s *Screen) Flush() error {
+	if s == nil {
+		return ErrClosed
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.engine == nil {
+		return ErrClosed
+	}
+	return s.engine.Flush(s.out)
+}
+
+// Events returns the stream of key, resize, and signal events. The channel
+// is closed when the input loop stops, which happens on Close or when input
+// reaches EOF. Do not close the channel.
+func (s *Screen) Events() <-chan Event {
+	if s == nil {
+		return nil
+	}
+	return s.events
+}
+
+func (s *Screen) restore() {
+	s.restoreOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		out := s.out
+		entered := s.entered
+		st := s.state
+		seq := s.seq
+		s.entered = false
+		s.state = nil
+		if entered && out != nil {
+			// Still in raw mode here, so the exit sequences are not echoed
+			// or newline-translated. Termios is restored after the write.
+			_, _ = io.WriteString(out, seq.Exit())
+		}
+		s.mu.Unlock()
+		if st != nil {
+			_ = st.Restore()
+		}
+	})
+}
+
+func (s *Screen) recoverRestore() {
+	if rec := recover(); rec != nil {
+		s.restore()
+		panic(rec)
+	}
+}
+
+func (s *Screen) emit(ev Event) bool {
+	select {
+	case <-s.quit:
+		return false
+	case s.events <- ev:
+		return true
+	}
+}
+
+func (s *Screen) applyResize(width, height int) {
+	if width < 1 || height < 1 {
+		return
+	}
+	s.mu.Lock()
+	if s.closed || s.engine == nil {
+		s.mu.Unlock()
+		return
+	}
+	changed := s.engine.Resize(width, height)
+	s.mu.Unlock()
+	if changed {
+		s.emit(ResizeEvent{Width: width, Height: height})
+	}
+}
+
+func (s *Screen) handleSignal(sig os.Signal) {
+	s.restore()
+	s.emit(SignalEvent{Signal: sig})
+}
+
+func (s *Screen) readLoop() {
+	defer s.recoverRestore()
+	defer close(s.events)
+	defer s.wg.Done()
+
+	f, ok := s.in.(*os.File)
+	if !ok {
+		return
+	}
+	s.readFD(int(f.Fd()))
+}
+
+func (s *Screen) readFD(fd int) {
+	buf := make([]byte, 256)
+	parser := input.NewParser()
+	var pendingAt time.Time
+
+	for {
+		select {
+		case <-s.quit:
+			return
+		default:
+		}
+
+		wait := pollInterval
+		if !pendingAt.IsZero() {
+			elapsed := time.Since(pendingAt)
+			if elapsed >= escDelay {
+				if !s.flushPending(parser, &pendingAt) {
+					return
+				}
+				continue
+			}
+			wait = escDelay - elapsed
+		}
+
+		n, err := term.PollRead(fd, buf, wait)
+		if n > 0 {
+			if !s.dispatch(parser.Push(buf[:n])) {
+				return
+			}
+			if parser.Pending() {
+				// Inter-byte timeout: each new chunk restarts the wait so a
+				// slow but continuous CSI sequence is not cut in half.
+				pendingAt = time.Now()
+			} else {
+				pendingAt = time.Time{}
+			}
+			continue
+		}
+		if err == nil || errors.Is(err, term.ErrTimeout) {
+			if !pendingAt.IsZero() && time.Since(pendingAt) >= escDelay {
+				if !s.flushPending(parser, &pendingAt) {
+					return
+				}
+			}
+			continue
+		}
+		return
+	}
+}
+
+func (s *Screen) flushPending(p *input.Parser, pendingAt *time.Time) bool {
+	keys := p.Flush()
+	if p.Pending() {
+		*pendingAt = time.Now()
+	} else {
+		*pendingAt = time.Time{}
+	}
+	return s.dispatch(keys)
+}
+
+func (s *Screen) dispatch(keys []input.Key) bool {
+	for _, k := range keys {
+		if !s.emit(KeyEvent{Key: k}) {
+			return false
+		}
+	}
+	return true
+}

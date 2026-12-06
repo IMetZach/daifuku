@@ -1,0 +1,181 @@
+# Architecture
+
+Daifuku is a terminal UI foundation. Phase 1 is one vertical slice: take the terminal, draw a grid of cells, read keys, and notice resizes. Later phases add the rest of the ncurses/notcurses surface without replacing this core.
+
+The public API is the module root. Everything else is internal so the root can stay small.
+
+```
+program
+  |
+  v
+daifuku.Screen          Open, Close, SetCell, SetString, Flush, Events
+  |            |            |
+  v            v            v
+internal/term  internal/cell  internal/input
+raw, size,     grid + diff    bytes -> keys
+poll           |              |
+               v              v
+         internal/width   (no deps)
+         column width
+               |
+               v
+         internal/caps
+         sequences (xterm/DEC today, terminfo later)
+```
+
+`docs/compat/` is reserved for terminal-quirks research (padding, attribute resets, mouse variants, DEC private modes, emulator bugs). This phase does not create files there. When that work lands, the fixes plug into `internal/caps` and the input decoder rather than into application code.
+
+## Public API
+
+`Open` is the only constructor. It returns a `Screen`:
+
+- `SetCell` / `SetString` / `Clear` edit a front buffer. They do not touch the terminal.
+- `Flush` diffs the front buffer against the last successful frame and writes the update.
+- `Events` is a buffered channel of `KeyEvent`, `ResizeEvent`, and `SignalEvent`.
+- `Close` leaves the alternate screen and restores termios. It is idempotent, nil-safe, and is what a `defer` runs on panic.
+
+Options exist for tests: `WithInput`, `WithOutput`, `WithSize`, and `WithoutTTY`. `WithoutTTY` still writes the enter and exit sequences, so a test can assert them, but it does not change termios or install signal handlers.
+
+Input has to be an `*os.File` (stdin, or one end of `os.Pipe`). The read loop uses `poll` so `Close` can return without abandoning a permanently blocked `read`. A generic `io.Reader` cannot be polled.
+
+One `Screen` per process. Signal handlers are process-wide.
+
+Coordinates are zero-based. The origin is the top left. `SetString` writes a single row, skips control characters, and clips at the right edge. It does not wrap.
+
+## Layers
+
+### Terminal control (`internal/term`)
+
+POSIX raw mode goes through `golang.org/x/term`. `MakeRaw` matches `cfmakeraw`: no echo, non-canonical input (`VMIN=1`, `VTIME=0`), no `ISIG`, no output post-processing. Ctrl-C is therefore a byte (`0x03`), which the input layer reports as a key. A real `SIGINT` or `SIGTERM` from outside the process is still caught.
+
+Window size is `TIOCGWINSZ` via `x/term.GetSize`. Reads use `poll` plus `read` so a timeout can separate a lone ESC from the start of a CSI sequence, and so `Close` unblocks within one poll interval (50ms).
+
+`//go:build unix` covers Linux, macOS, and other Unix. CI runs Linux and macOS. `//go:build !unix` (including Windows) returns `ErrUnsupported`.
+
+### Capabilities (`internal/caps`)
+
+Phase 1 speaks one vocabulary, `caps.XTerm()`:
+
+| Action | Sequence | Why |
+| --- | --- | --- |
+| Alternate screen | `CSI ? 1049 h/l` | DECSET 1049 saves the cursor and switches buffers. This is `smcup`/`rmcup` on current xterm. |
+| Cursor hide/show | `CSI ? 25 l/h` | A screen library should not leave a cursor in the last cell it wrote. |
+| Clear | `CSI 2 J` plus home | Used on enter and on resize. |
+| Reset | `CSI 0 m` | Drops attributes before clear and on exit. |
+| Erase to end of line | `CSI K` | Cheaper than writing spaces when a row returns to the default blank. |
+
+Cursor motion (`CUP`, `CUF`, `CUB`, `CUU`, `CUD`) is computed, not stored. A later terminfo parser should fill the same `caps.Set` and fall back to these strings when a capability is absent. Application code and the diff never embed sequences except by calling this package.
+
+### Cell engine (`internal/cell`)
+
+A cell is a rune, an attribute bitmask, a foreground, a background, and a column width. Colors are default, an index (0-255), or 24-bit RGB. The zero `Style` is "terminal default".
+
+`Display` keeps two grids:
+
+- **front** — what the program asked for
+- **back** — what the last successful `Flush` put on the glass
+
+`Flush` walks the grid in row-major order and emits bytes only for cells that differ. A space that is already on the screen (the usual case right after a clear) is not rewritten; the cursor jumps over it. The pen (current SGR) and the cursor are remembered across flushes.
+
+Cursor jumps pick the shortest of CUP, a same-row `CUF`/`CUB`, a same-column `CUU`/`CUD`, CR back to column 0, and CR plus a vertical move. Equal lengths keep CUP, which is absolute. SGR is emitted only when the pen changes, and every SGR starts with reset (`0`) so attributes cannot leak.
+
+Two terminal facts shape the diff:
+
+- Writing the last column of a row arms xterm's pending wrap. After that write the cursor is treated as unknown, and the next update is an absolute CUP. CUP also cancels the pending wrap, which is what keeps the bottom-right cell from scrolling the screen.
+- A row that has become blank from some column to the right edge is erased with `EL` (`CSI K`) instead of a run of spaces.
+
+If the write fails, the back buffer is left unchanged and the display is marked invalid. The next successful flush clears the physical screen and redraws, so a short write cannot desynchronize the diff forever.
+
+`Resize` keeps the overlapping front-buffer rectangle, throws away the back buffer, and invalidates. The emulator's own reflow is not something we can diff against, so the next flush sends a full clear. `ResizeEvent` is delivered after the grid has changed; the program redraws and calls `Flush`. There is no synthetic resize at startup — call `Size`.
+
+A future plane/layer API (notcurses-style z-order, clipping, per-plane damage) should composite into this grid and keep using `Flush`. `Display` is deliberately one plane.
+
+### Input (`internal/input`)
+
+The parser is a pure function of bytes plus `Flush`. It understands:
+
+- UTF-8
+- Enter (`CR`, `LF`, `CR LF`), Tab, Backspace (`BS` and `DEL`)
+- C0 controls as Ctrl-letter keys. Ctrl-C is rune `c` with `ModCtrl`.
+- CSI and SS3 arrows, Home/End, Insert/Delete, Page Up/Down, F1–F12
+- xterm modifyOtherKeys-style parameters (`CSI 1 ; 5 A` is Ctrl-Up)
+- Alt as ESC plus a rune
+- Shift-Tab (`CSI Z`)
+- Kitty's `CSI codepoint ; mod u` form, enough to round-trip a printable key
+
+A lone ESC is not a key until `Flush`. The screen calls `Flush` after 50ms of silence. That is the usual xterm compromise between "ESC is a key" and "ESC starts a sequence". The timeout restarts on every new chunk so a slow but continuous sequence is not cut in half.
+
+Sequences with a private-parameter prefix (`<`, `=`, `>`, `?`), including SGR mouse reports, are consumed and dropped. Mouse tracking is not enabled, so those bytes should not arrive. Dropping them keeps the parser aligned if they do. Legacy mouse (`CSI M` plus three raw bytes) is not decoded; do not enable it.
+
+The full Kitty keyboard protocol (flags, event types, report-all-keys) is not implemented.
+
+### Unicode width (`internal/width`)
+
+`Rune` returns 0 for C0 controls and DEL, and 1 for every other rune. That is wrong for East Asian wide characters, emoji, combining marks, and ZWJ sequences. It is locked by `TestPhase1PrintableIsOneColumn` so the replacement has to update the test on purpose.
+
+`SetCell` / `SetString` already advance by the returned width and refuse a rune that does not fit. The missing piece is the width function itself, plus continuation cells (`Width == 0`) for the columns a wide rune covers. Property tests against Unicode EastAsianWidth, emoji presentation, and grapheme clusters belong with that change.
+
+## Terminal safety
+
+Enter order:
+
+1. Save termios and switch to raw mode, so the enter sequences are not echoed.
+2. Write alternate-screen enter, hide cursor, reset SGR, clear, cursor home.
+3. Start the input loop and, on a real terminal, the signal loop.
+
+`signal.Notify` runs before `Open` returns.
+
+Exit order, inside a `sync.Once`:
+
+1. Mark the screen closed so later `Flush` calls return `ErrClosed`.
+2. Write reset, show cursor, leave the alternate screen, while termios is still raw.
+3. Restore termios.
+
+`Close` closes the quit channel, waits for the input and signal loops, then runs that sequence. Paths:
+
+| Cause | What happens |
+| --- | --- |
+| `Close`, including `defer scr.Close()` during a panic on that goroutine | Full restore. |
+| `SIGINT` / `SIGTERM` | Restore runs immediately, then a `SignalEvent` is sent. The program should exit and not draw. A second delivery does not write the exit sequence twice. |
+| Panic inside the input or signal goroutine | That goroutine restores, then re-panics. A panic on another goroutine does not run `main`'s defers, which is why the restore is inside the goroutine. |
+| `os.Exit` | Defers do not run. Don't. |
+| `SIGKILL` | The process cannot restore. The terminal stays in raw mode. |
+
+Ctrl-C from the keyboard is a `KeyEvent`, because raw mode clears `ISIG`. The hello example quits on that key and on `SignalEvent`.
+
+## Dependencies
+
+Direct dependencies:
+
+- `golang.org/x/term` — `MakeRaw`, `Restore`, `IsTerminal`, `GetSize`. This is the maintained form of the old `syscall` terminal helpers.
+- `golang.org/x/sys/unix` — `poll` and, on the test path, pty ioctls.
+
+No other modules. Both are pure Go. Cgo stays off so a program that imports daifuku does not grow a C toolchain requirement.
+
+## Windows
+
+Not implemented. `Open` without `WithoutTTY` returns `ErrUnsupportedOS` on non-Unix systems. The headless path (pipes, the cell diff, the parser) is pure Go and compiles with `GOOS=windows`.
+
+A real backend, beside `internal/term` under a `windows` build tag, needs:
+
+- `GetConsoleMode` / `SetConsoleMode` on the console input and output handles (`golang.org/x/sys/windows`).
+- Input: clear `ENABLE_LINE_INPUT` and `ENABLE_ECHO_INPUT`. Either set `ENABLE_VIRTUAL_TERMINAL_INPUT` and keep the byte parser, or read `INPUT_RECORD`s and translate them in this layer.
+- Output: set `ENABLE_VIRTUAL_TERMINAL_PROCESSING` and `DISABLE_NEWLINE_AUTO_RETURN`. Windows 10 1511 introduced VT processing; it is the practical baseline (Windows Terminal, recent conhost).
+- The same DEC/xterm sequences (1049, SGR, CUP) then work unchanged.
+- Resize is not `SIGWINCH`. Read `WINDOW_BUFFER_SIZE_EVENT`, or wait on the console handle. There is no POSIX signal to hook.
+- Console input is UTF-16. The Unix path sees UTF-8 bytes from a raw fd; the Windows path has to decode before the shared parser, or feed the parser UTF-8.
+- Restore the saved modes on exit, on panic, and on `CTRL_C_EVENT` / `CTRL_BREAK_EVENT`. Those are console control events, not POSIX signals.
+- ConPTY matters for hosts that embed a console. The first backend can target a real console handle and leave ConPTY to a later pass.
+
+## Planned next steps
+
+1. **Terminfo and probes.** Parse the local terminfo entry (or a curated subset) into `caps.Set`, with `XTerm` as the fallback. Probe `COLORTERM`, `TERM`, and da1/da2 only where it changes behavior. Honor `NO_COLOR`.
+2. **Richer attributes.** Capability-gated italics, underline styles, and default-fg/bg queries. The cell already stores the bits; the missing part is knowing whether the terminal honors them.
+3. **SGR mouse.** Enable 1000/1002/1003 with 1006 (SGR), decode `CSI < ... M/m` into a `MouseEvent`, and cover focus events. Keep legacy `CSI M` off unless a terminal cannot do SGR.
+4. **Unicode width.** Replace `internal/width.Rune`, paint continuation cells, and add property tests. `SetString` already steps by width.
+5. **Kitty keyboard protocol.** Flags, event types, and report-all-keys on top of the `CSI u` hook.
+6. **Planes.** A compositor that flattens z-ordered, clipped planes into `cell.Display` before `Flush`.
+7. **Damage tweaks.** Erase-line is in place. Runs of identical styled blanks could use repeat or rectangular delete later; measure before adding them.
+8. **Windows console backend**, as above.
+9. **Compatibility matrix.** Real-emulator checks fed by `docs/compat/`, once that research exists.
+10. **A fuller demo** than `examples/hello`: color, mouse, planes, and wide text, when those pieces exist.
