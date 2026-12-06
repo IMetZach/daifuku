@@ -1,14 +1,20 @@
 package daifuku
 
-import "io"
+import (
+	"io"
+	"time"
+)
 
 type config struct {
-	in      io.Reader
-	out     io.Writer
-	width   int
-	height  int
-	sizeSet bool
-	manage  bool
+	in           io.Reader
+	out          io.Writer
+	width        int
+	height       int
+	sizeSet      bool
+	manage       bool
+	profile      string
+	queryTimeout time.Duration
+	querySet     bool
 }
 
 // Option configures Open.
@@ -42,6 +48,25 @@ func WithSize(width, height int) Option {
 		c.width = width
 		c.height = height
 		c.sizeSet = true
+	}
+}
+
+// WithProfile forces a profile name (kitty, xterm, tmux, linux, …).
+// It is the API form of DAIFUKU_PROFILE and wins over the environment.
+// Unknown names are ignored.
+func WithProfile(name string) Option {
+	return func(c *config) {
+		c.profile = name
+	}
+}
+
+// WithQueryTimeout caps terminal identity queries. Zero disables them.
+// A negative duration, or omitting the option, uses the default budget
+// (80ms). Queries never wait longer than this, even if the terminal is silent.
+func WithQueryTimeout(d time.Duration) Option {
+	return func(c *config) {
+		c.queryTimeout = d
+		c.querySet = true
 	}
 }
 

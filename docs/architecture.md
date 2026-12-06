@@ -167,6 +167,25 @@ A real backend, beside `internal/term` under a `windows` build tag, needs:
 - Restore the saved modes on exit, on panic, and on `CTRL_C_EVENT` / `CTRL_BREAK_EVENT`. Those are console control events, not POSIX signals.
 - ConPTY matters for hosts that embed a console. The first backend can target a real console handle and leave ConPTY to a later pass.
 
+## Terminal profiles (`internal/profile`)
+
+The capability layer is a table this program owns, not a terminfo lookup.
+`Detect` follows `docs/compat/recommendations.md`:
+
+1. `WithProfile` or `DAIFUKU_PROFILE`.
+2. `NO_COLOR` (any value, including empty) forces monochrome. It does not turn off mouse or the alternate screen, and `COLORTERM` cannot override it.
+3. A multiplexer (`TMUX`, `TMUX_PANE`, `STY`, or a `tmux*` / `screen*` `TERM`) wins over the outer emulator.
+4. `TERM_PROGRAM` (`Apple_Terminal`, `iTerm.app`, `WezTerm`, `mintty`) and `WT_SESSION`.
+5. `TERM` through the built-in rows. `xterm-256color` is the xterm row at 256 colors, not proof of direct color. `COLORTERM=truecolor` upgrades only the unknown row, and only to the semicolon RGB form.
+
+Direct-color syntax is per row: semicolon for Alacritty, VTE, mintty, and unknown; colon with an empty color-space field for xterm-direct, foot, WezTerm, Konsole, iTerm2, and Windows Terminal; kitty's form without the empty field. The Linux console does not advertise direct color, has no alternate screen, and does not get a bright background. Kitty has no `bce`. Screen 4 does not get italics.
+
+Enter and exit use `CSI 0 m` only. They do not emit SGR 10, SI, or `ESC ( B`. Mouse enable is 1002 plus 1006, never 9, 1001, 1005, or 1015. Synchronized output (2026) wraps a non-empty frame only for profiles the adoption table marks.
+
+`internal/terminfo` optionally overlays key strings from the compiled description. It does not load `sgr0`.
+
+Queries (XTVERSION, XTGETTCAP for `TN` and `RGB`, DA2, DA3, DA1) run only when `QueriesOK` is set, which is false for screen, tmux, the Linux console, and Apple Terminal. The budget defaults to 80ms (`WithQueryTimeout` changes or disables it). A late or missing reply does not block `Open`. Positive replies can upgrade an unknown or generic xterm row; silence never downgrades.
+
 ## Planned next steps
 
 1. **Terminfo and probes.** Parse the local terminfo entry (or a curated subset) into `caps.Set`, with `XTerm` as the fallback. Probe `COLORTERM`, `TERM`, and da1/da2 only where it changes behavior. Honor `NO_COLOR`.

@@ -97,6 +97,15 @@ func TestParserDropsPrivateCSI(t *testing.T) {
 	assertKeys(t, got, []Key{{Code: KeyRune, Rune: 'x'}})
 }
 
+func TestTerminfoSequenceOverrides(t *testing.T) {
+	p := NewParser()
+	// Linux console home is CSI 1 ~, which the built-in decoder already
+	// maps. A description-specific string still has to win when it differs.
+	p.AddSequence("\x1b[[A", Key{Code: KeyF1})
+	got := p.Push([]byte("\x1b[[A"))
+	assertKeys(t, got, []Key{{Code: KeyF1}})
+}
+
 func TestKeyHelpers(t *testing.T) {
 	k := Key{Code: KeyRune, Rune: 'c', Mod: ModCtrl}
 	if !k.IsCtrl('c') || !k.IsCtrl('C') {

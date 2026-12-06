@@ -1,18 +1,38 @@
 package input
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Parser turns a stream of raw bytes into keys. Escape sequences may be
 // split across Push calls. Flush should be called when no further byte has
 // arrived within a short timeout (the screen uses 50ms) so a lone ESC is
 // delivered as Escape instead of waiting forever for a CSI terminator.
 type Parser struct {
-	buf []byte
+	buf   []byte
+	extra []seqKey
+}
+
+// seqKey is an optional terminfo key string matched before the built-in
+// decoder. Longer sequences win.
+type seqKey struct {
+	bytes string
+	key   Key
 }
 
 // NewParser returns an empty parser.
 func NewParser() *Parser {
 	return &Parser{}
+}
+
+// AddSequence installs one extra key string, typically from terminfo. Extra
+// sequences are matched before the built-in CSI decoder. Longer sequences win.
+func (p *Parser) AddSequence(seq string, key Key) {
+	if seq == "" {
+		return
+	}
+	p.extra = append(p.extra, seqKey{bytes: seq, key: key})
 }
 
 // Pending reports whether an incomplete sequence is buffered.
@@ -60,6 +80,9 @@ func (p *Parser) drain(force bool) []Key {
 }
 
 func (p *Parser) next(force bool) (k Key, n int, ready, emit bool) {
+	if k, n, ready, emit, ok := p.matchExtra(force); ok {
+		return k, n, ready, emit
+	}
 	b := p.buf[0]
 	switch {
 	case b == 0x1b:
@@ -80,6 +103,31 @@ func (p *Parser) next(force bool) (k Key, n int, ready, emit bool) {
 	default:
 		return p.parseRune(force)
 	}
+}
+
+func (p *Parser) matchExtra(force bool) (Key, int, bool, bool, bool) {
+	if len(p.extra) == 0 || len(p.buf) == 0 {
+		return Key{}, 0, false, false, false
+	}
+	best := -1
+	pending := false
+	have := string(p.buf)
+	for i, s := range p.extra {
+		if strings.HasPrefix(s.bytes, have) && len(s.bytes) > len(have) {
+			pending = true
+			continue
+		}
+		if strings.HasPrefix(have, s.bytes) && (best < 0 || len(s.bytes) > len(p.extra[best].bytes)) {
+			best = i
+		}
+	}
+	if best >= 0 {
+		return p.extra[best].key, len(p.extra[best].bytes), true, true, true
+	}
+	if pending && !force {
+		return Key{}, 0, false, false, true
+	}
+	return Key{}, 0, false, false, false
 }
 
 func (p *Parser) parseRune(force bool) (Key, int, bool, bool) {
