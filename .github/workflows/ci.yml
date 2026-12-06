@@ -19,7 +19,9 @@ jobs:
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object IDs. checkout v4 inits a SHA-1
+      # repo and then cannot fetch. SHA-256 support landed in checkout v6.0.3.
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -39,7 +41,9 @@ jobs:
     name: windows cross-compile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object IDs. checkout v4 inits a SHA-1
+      # repo and then cannot fetch. SHA-256 support landed in checkout v6.0.3.
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
