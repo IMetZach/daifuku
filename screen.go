@@ -187,10 +187,8 @@ func (s *Screen) Clear() {
 
 // SetCell sets the rune and style at x, y. Coordinates are zero-based and
 // the origin is the top left. Cells outside the grid are ignored, as are
-// non-printing runes.
-//
-// Every printable rune occupies one column in this phase, including CJK
-// characters and emoji. A later phase will measure real Unicode width.
+// zero-width scalars. A wide rune occupies more than one column; the extra
+// columns are continuation cells and must fit on the row.
 func (s *Screen) SetCell(x, y int, r rune, st Style) {
 	if s == nil {
 		return
@@ -204,7 +202,9 @@ func (s *Screen) SetCell(x, y int, r rune, st Style) {
 }
 
 // SetString writes text on one row starting at x, y. It does not wrap.
-// Text past the right edge is clipped, and control characters are skipped.
+// Text is measured in grapheme clusters (combining marks, emoji, ZWJ
+// sequences). Clusters past the right edge are clipped, and zero-width
+// clusters are skipped.
 func (s *Screen) SetString(x, y int, text string, st Style) {
 	if s == nil {
 		return

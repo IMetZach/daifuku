@@ -111,9 +111,9 @@ The full Kitty keyboard protocol (flags, event types, report-all-keys) is not im
 
 ### Unicode width (`internal/width`)
 
-`Rune` returns 0 for C0 controls and DEL, and 1 for every other rune. That is wrong for East Asian wide characters, emoji, combining marks, and ZWJ sequences. It is locked by `TestPhase1PrintableIsOneColumn` so the replacement has to update the test on purpose.
+Column width follows Unicode 15.0.0 via `github.com/rivo/uniseg`: UAX #29 grapheme clusters, East Asian Width (ambiguous = 1), and emoji presentation. The dependency is pure Go. It is not C `wcwidth`, and `docs/compat/quirks.md` Q-UTF-8-2 notes that emulators disagree with each other anyway. A probe can record those deltas later; the library does not guess per terminal.
 
-`SetCell` / `SetString` already advance by the returned width and refuse a rune that does not fit. The missing piece is the width function itself, plus continuation cells (`Width == 0`) for the columns a wide rune covers. Property tests against Unicode EastAsianWidth, emoji presentation, and grapheme clusters belong with that change.
+`SetString` stores one grapheme per primary cell. Width 2 or more (CJK, emoji, ZWJ sequences, VS16, the two-em dash) fills the following cells with continuations (`Width == 0`). The diff emits the cluster once and advances the cursor by its width. A cluster that does not fit on the rest of the row is clipped. Combining marks do not add a column. `testing/quick` checks that cluster widths sum to the string width.
 
 ## Terminal safety
 

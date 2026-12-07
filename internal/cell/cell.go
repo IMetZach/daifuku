@@ -77,16 +77,19 @@ func (s Style) WithBG(c Color) Style {
 	return s
 }
 
-// Cell is one grid position. Width is the number of columns the rune
-// occupies. Phase 1 stores 1 for every printable rune. A later Unicode
-// phase will store 2 for wide runes and 0 for the continuation cell that
-// follows them.
+// Cell is one grid position.
+//
+// Cluster is the grapheme drawn by a primary cell. Width is the number of
+// columns that grapheme occupies: 1 for a normal cell, 2 or more for a wide
+// one. The following Width-1 cells are continuations (Width 0, empty
+// Cluster). A later plane compositor can flatten into this same grid.
 type Cell struct {
-	Rune  rune
-	Attr  Attr
-	FG    Color
-	BG    Color
-	Width int
+	Cluster string
+	Rune    rune
+	Attr    Attr
+	FG      Color
+	BG      Color
+	Width   int
 }
 
 func (c Cell) style() Style {
@@ -94,9 +97,15 @@ func (c Cell) style() Style {
 }
 
 func blankCell() Cell {
-	return Cell{Rune: ' ', Width: 1}
+	return Cell{Cluster: " ", Rune: ' ', Width: 1}
 }
 
 func isBlank(c Cell) bool {
-	return (c.Rune == ' ' || c.Rune == 0) && c.Attr == 0 && c.FG.Kind == ColorDefault && c.BG.Kind == ColorDefault
+	if c.Attr != 0 || c.FG.Kind != ColorDefault || c.BG.Kind != ColorDefault {
+		return false
+	}
+	if c.Width == 0 {
+		return true
+	}
+	return (c.Rune == ' ' || c.Rune == 0) && (c.Cluster == "" || c.Cluster == " ")
 }

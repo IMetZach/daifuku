@@ -66,6 +66,46 @@ func TestDiffSkipsBlankThatIsAlreadyOnScreen(t *testing.T) {
 	}
 }
 
+func TestDiffWideGrapheme(t *testing.T) {
+	d := NewDisplay(6, 1)
+	d.SetString(0, 0, "あA", Style{})
+	// あ is two columns; nothing is emitted for the continuation cell.
+	if got, want := flushString(t, d), "あA"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	if got := flushString(t, d); got != "" {
+		t.Fatalf("second flush %q", got)
+	}
+	d.SetCell(0, 0, 'X', Style{})
+	// The wide cluster's second column becomes a space; A stays.
+	// Cursor was past the cluster, so the redraw starts with CR.
+	if got, want := flushString(t, d), "\rX "; got != want {
+		t.Fatalf("overwrite got %q want %q", got, want)
+	}
+}
+
+func TestDiffZWJIsOneCluster(t *testing.T) {
+	d := NewDisplay(4, 1)
+	const family = "👨‍👩‍👧"
+	d.SetString(0, 0, family, Style{})
+	if got, want := flushString(t, d), family; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	// Two columns consumed, so a following ASCII lands at column 2.
+	d.SetString(2, 0, "Z", Style{})
+	if got, want := flushString(t, d), "Z"; got != want {
+		t.Fatalf("follow got %q want %q", got, want)
+	}
+}
+
+func TestWideRuneDoesNotFit(t *testing.T) {
+	d := NewDisplay(1, 1)
+	d.SetString(0, 0, "あ", Style{})
+	if got := flushString(t, d); got != "" {
+		t.Fatalf("clipped wide rune was drawn: %q", got)
+	}
+}
+
 func TestDiffColorsGolden(t *testing.T) {
 	d := NewDisplay(8, 1)
 	d.SetCell(0, 0, 'R', Style{}.WithFG(Indexed(1)))
