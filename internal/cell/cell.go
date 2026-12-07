@@ -19,6 +19,21 @@ const (
 	Strike
 )
 
+// UnderlineStyle selects an underline variant. The zero value is a single
+// underline, used when Attr has Underline set and no variant was chosen.
+// Double is SGR 21 only on profiles that implement the ECMA-48 meaning.
+// Curly, dotted, and dashed are SGR 4:3, 4:4, and 4:5 when the profile
+// lists underline styles; otherwise they degrade to a single underline.
+type UnderlineStyle uint8
+
+const (
+	UnderlineSingle UnderlineStyle = iota
+	UnderlineDouble
+	UnderlineCurly
+	UnderlineDotted
+	UnderlineDashed
+)
+
 // ColorKind selects how a Color is encoded.
 type ColorKind uint8
 
@@ -54,9 +69,10 @@ func RGB(r, g, b uint8) Color {
 // Style is the presentation of one cell. The zero Style is the terminal
 // default: no attributes, default colors.
 type Style struct {
-	Attr Attr
-	FG   Color
-	BG   Color
+	Attr      Attr
+	Underline UnderlineStyle
+	FG        Color
+	BG        Color
 }
 
 // WithAttr returns a copy with a OR-ed into the attribute mask.
@@ -74,6 +90,13 @@ func (s Style) WithFG(c Color) Style {
 // WithBG returns a copy with the background replaced.
 func (s Style) WithBG(c Color) Style {
 	s.BG = c
+	return s
+}
+
+// WithUnderline sets the underline attribute and variant.
+func (s Style) WithUnderline(u UnderlineStyle) Style {
+	s.Attr |= Underline
+	s.Underline = u
 	return s
 }
 

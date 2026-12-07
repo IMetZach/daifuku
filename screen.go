@@ -163,6 +163,7 @@ func Open(opts ...Option) (*Screen, error) {
 		}
 	}
 	s.engine = cell.NewDisplay(cfg.width, cfg.height)
+	s.engine.SetRender(renderOf(s.prof))
 
 	s.wg.Add(1)
 	go s.readLoop()
@@ -265,6 +266,19 @@ func (s *Screen) Flush() error {
 		return nil
 	}
 	return writeAll(s.out, frame)
+}
+
+func renderOf(p profile.Profile) cell.Render {
+	return cell.Render{
+		Colors:           p.Colors,
+		Direct:           cell.DirectSyntax(p.Direct),
+		BCE:              p.BCE,
+		Italics:          p.Italics,
+		DoubleUnderline:  p.DoubleUnderline,
+		UnderlineStyles:  p.UnderlineStyles,
+		BrightBackground: p.BrightBackground,
+		SimulateAttrs:    p.SimulateAttrs,
+	}
 }
 
 func writeAll(w io.Writer, s string) error {

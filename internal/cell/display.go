@@ -19,6 +19,7 @@ import (
 type Display struct {
 	front, back *buffer
 	seq         caps.Set
+	render      Render
 	curX, curY  int
 	curKnown    bool
 	pen         Style
@@ -40,6 +41,7 @@ func NewDisplay(w, h int) *Display {
 		front:    newBuffer(w, h),
 		back:     newBuffer(w, h),
 		seq:      caps.XTerm(),
+		render:   defaultRender(),
 		curKnown: true,
 		penKnown: true,
 	}
@@ -139,6 +141,11 @@ func (d *Display) clearWide(x, y int) {
 	}
 }
 
+// SetRender selects color depth, direct-color syntax, and bce behavior.
+func (d *Display) SetRender(r Render) {
+	d.render = r
+}
+
 // Resize changes the grid. Overlapping front-buffer content is kept. The
 // back buffer is discarded and the next Flush clears the physical screen,
 // because emulator reflow on SIGWINCH is not something we can diff against.
@@ -197,7 +204,7 @@ func (d *Display) Flush(w io.Writer) error {
 				x++
 				continue
 			}
-			if isBlank(cur) && blankRest(d.front, x, y) {
+			if d.render.BCE && isBlank(cur) && blankRest(d.front, x, y) && penBGDefault(pen, penKnown) {
 				b.WriteString(moveTo(curKnown, curX, curY, x, y))
 				b.WriteString(d.seq.EraseLine)
 				for i := x; i < width; i++ {
@@ -210,7 +217,7 @@ func (d *Display) Flush(w io.Writer) error {
 			b.WriteString(moveTo(curKnown, curX, curY, x, y))
 			st := cur.style()
 			if !penKnown || st != pen {
-				b.WriteString(sgrStyle(st))
+				b.WriteString(sgrFor(st, d.render))
 				pen = st
 				penKnown = true
 			}
@@ -260,6 +267,10 @@ func (d *Display) Flush(w io.Writer) error {
 	d.penKnown = penKnown
 	d.invalidate = false
 	return nil
+}
+
+func penBGDefault(pen Style, known bool) bool {
+	return !known || pen.BG.Kind == ColorDefault
 }
 
 func writeAll(w io.Writer, s string) error {
