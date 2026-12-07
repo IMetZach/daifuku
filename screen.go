@@ -1,6 +1,7 @@
 package daifuku
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,10 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/IMetZach/daifuku/internal/caps"
 	"github.com/IMetZach/daifuku/internal/cell"
 	"github.com/IMetZach/daifuku/internal/input"
+	"github.com/IMetZach/daifuku/internal/profile"
 	"github.com/IMetZach/daifuku/internal/term"
+	"github.com/IMetZach/daifuku/internal/terminfo"
 )
 
 const (
@@ -34,7 +36,8 @@ type Screen struct {
 	in          io.Reader
 	out         io.Writer
 	fd          int
-	seq         caps.Set
+	prof        profile.Profile
+	preload     []byte
 	state       *term.State
 	entered     bool
 	closed      bool
@@ -90,11 +93,20 @@ func Open(opts ...Option) (*Screen, error) {
 		return nil, errors.New("daifuku: size must be positive")
 	}
 
+	prof := profile.Headless()
+	if cfg.manage {
+		prof = profile.Detect(profile.EnvironOf(os.Environ()), cfg.profile)
+	} else if cfg.profile != "" {
+		if p, ok := profile.Lookup(cfg.profile); ok {
+			p.QueriesOK = false
+			prof = p
+		}
+	}
 	s := &Screen{
 		in:     cfg.in,
 		out:    cfg.out,
 		fd:     -1,
-		seq:    caps.XTerm(),
+		prof:   prof,
 		events: make(chan Event, eventBuf),
 		quit:   make(chan struct{}),
 	}
@@ -127,13 +139,29 @@ func Open(opts ...Option) (*Screen, error) {
 		cfg.width, cfg.height = defaultCols, defaultRows
 	}
 
-	if _, err := io.WriteString(s.out, s.seq.Enter()); err != nil {
+	if _, err := io.WriteString(s.out, s.prof.Enter()); err != nil {
 		if s.state != nil {
 			_ = s.state.Restore()
 		}
 		return nil, fmt.Errorf("daifuku: enter alternate screen: %w", err)
 	}
 	s.entered = true
+	if cfg.manage && s.prof.QueriesOK {
+		budget := profile.DefaultQueryBudget
+		if cfg.querySet {
+			budget = cfg.queryTimeout
+		}
+		if budget > 0 && s.fd >= 0 {
+			replies, preload, err := profile.Probe(s.fd, func(b []byte) error {
+				_, err := s.out.Write(b)
+				return err
+			}, budget)
+			if err == nil {
+				s.prof = profile.ApplyReplies(s.prof, replies)
+				s.preload = preload
+			}
+		}
+	}
 	s.engine = cell.NewDisplay(cfg.width, cfg.height)
 
 	s.wg.Add(1)
@@ -228,7 +256,43 @@ func (s *Screen) Flush() error {
 	if s.closed || s.engine == nil {
 		return ErrClosed
 	}
-	return s.engine.Flush(s.out)
+	var buf bytes.Buffer
+	if err := s.engine.Flush(&buf); err != nil {
+		return err
+	}
+	frame := s.prof.WrapSync(buf.String())
+	if frame == "" {
+		return nil
+	}
+	return writeAll(s.out, frame)
+}
+
+func writeAll(w io.Writer, s string) error {
+	b := []byte(s)
+	for len(b) > 0 {
+		n, err := w.Write(b)
+		if n > 0 {
+			b = b[n:]
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
+}
+
+// Terminal reports the profile Open selected: its name and how many colors
+// it will emit. ColorDirect (1<<24) means 24-bit color. NO_COLOR reports 0.
+func (s *Screen) Terminal() (name string, colors int) {
+	if s == nil {
+		return "", 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prof.Name, s.prof.Colors
 }
 
 // Events returns the stream of key, resize, and signal events. The channel
@@ -248,13 +312,14 @@ func (s *Screen) restore() {
 		out := s.out
 		entered := s.entered
 		st := s.state
-		seq := s.seq
 		s.entered = false
 		s.state = nil
 		if entered && out != nil {
 			// Still in raw mode here, so the exit sequences are not echoed
 			// or newline-translated. Termios is restored after the write.
-			_, _ = io.WriteString(out, seq.Exit())
+			// prof.Exit resets every private mode this profile enabled,
+			// then CSI 0 m (not a terminfo sgr0).
+			_, _ = io.WriteString(out, s.prof.Exit())
 		}
 		s.mu.Unlock()
 		if st != nil {
@@ -315,6 +380,17 @@ func (s *Screen) readLoop() {
 func (s *Screen) readFD(fd int) {
 	buf := make([]byte, 256)
 	parser := input.NewParser()
+	if seqs, err := terminfo.Load(os.Getenv("TERM")); err == nil {
+		for _, seq := range seqs {
+			parser.AddSequence(seq.Bytes, seq.Key)
+		}
+	}
+	if len(s.preload) > 0 {
+		if !s.dispatch(parser.Push(s.preload)) {
+			return
+		}
+		s.preload = nil
+	}
 	var pendingAt time.Time
 
 	for {

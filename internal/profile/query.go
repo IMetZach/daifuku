@@ -1,0 +1,200 @@
+package profile
+
+import (
+	"strings"
+	"time"
+
+	"github.com/IMetZach/daifuku/internal/term"
+)
+
+// DefaultQueryBudget is the startup cap for terminal queries. A terminal
+// that does not answer is not waited on past this.
+const DefaultQueryBudget = 80 * time.Millisecond
+
+// queryRequest is one write: XTVERSION, XTGETTCAP TN and RGB, DA2, DA3, DA1.
+// DA1 is only a "something answered" signal. None of these block past the budget.
+const queryRequest = "\x1b[>0q" +
+	"\x1bP+q544e\x1b\\" +
+	"\x1bP+q524742\x1b\\" +
+	"\x1b[>c" +
+	"\x1b[=c" +
+	"\x1b[c"
+
+// Replies is what a probe managed to parse before the deadline.
+type Replies struct {
+	XTVersion string
+	RGB       bool
+	DA2       string
+	DA1       bool
+}
+
+// Probe writes the query set and reads until budget elapses. Bytes that are
+// not query replies are returned as preload so a key pressed during startup
+// is not lost. A silent terminal returns zero replies and a nil error.
+func Probe(fd int, write func([]byte) error, budget time.Duration) (Replies, []byte, error) {
+	if budget <= 0 {
+		return Replies{}, nil, nil
+	}
+	if err := write([]byte(queryRequest)); err != nil {
+		return Replies{}, nil, err
+	}
+	deadline := time.Now().Add(budget)
+	var buf []byte
+	tmp := make([]byte, 256)
+	for {
+		remain := time.Until(deadline)
+		if remain <= 0 {
+			break
+		}
+		n, err := term.PollRead(fd, tmp, remain)
+		if n > 0 {
+			buf = append(buf, tmp[:n]...)
+		}
+		if err != nil {
+			break
+		}
+	}
+	replies, rest := parseReplies(buf)
+	return replies, rest, nil
+}
+
+// ApplyReplies upgrades a profile when a reply is positive. Silence never
+// downgrades. Multiplexers are not passed here; QueriesOK is false for them.
+func ApplyReplies(p Profile, r Replies) Profile {
+	if p.Name == "tmux" || p.Name == "screen" || p.Name == "linux" {
+		return p
+	}
+	// Modes already written at startup stay as they were. A reply may
+	// change identity, color depth, and synchronized output only.
+	keep := p
+	if name, ok := nameFromVersion(r.XTVersion); ok && (p.Name == "unknown" || p.Name == "xterm") {
+		if next, found := Lookup(name); found {
+			next.AltScreen = keep.AltScreen
+			next.BracketedPaste = keep.BracketedPaste
+			next.Focus = keep.Focus
+			next.Mouse = keep.Mouse
+			next.Smkx = keep.Smkx
+			if keep.Monochrome {
+				next.Colors = ColorNone
+				next.Monochrome = true
+			}
+			p = next
+		}
+	}
+	if r.RGB && (p.Name == "unknown" || p.Name == "xterm") && !p.Monochrome {
+		p.Colors = ColorDirect
+		if p.Name == "xterm" {
+			p.Name = "xterm-direct"
+			p.Direct = DirectColonEmpty
+		}
+	}
+	return p
+}
+
+func nameFromVersion(v string) (string, bool) {
+	switch {
+	case strings.Contains(v, "WezTerm"):
+		return "wezterm", true
+	case strings.Contains(strings.ToLower(v), "kitty"):
+		return "kitty", true
+	case strings.HasPrefix(v, "foot"):
+		return "foot", true
+	case strings.Contains(v, "iTerm2"):
+		return "iterm2", true
+	case strings.Contains(v, "Konsole"):
+		return "konsole", true
+	case strings.Contains(v, "VTE"):
+		return "vte", true
+	default:
+		return "", false
+	}
+}
+
+// parseReplies pulls XTVERSION, XTGETTCAP, and DA replies out of buf.
+// Unrecognized leading bytes are kept, in order, as user input.
+func parseReplies(buf []byte) (Replies, []byte) {
+	var r Replies
+	var rest []byte
+	for len(buf) > 0 {
+		if buf[0] != 0x1b {
+			rest = append(rest, buf[0])
+			buf = buf[1:]
+			continue
+		}
+		n, ok, kind, payload := consumeReply(buf)
+		if !ok {
+			rest = append(rest, buf...)
+			break
+		}
+		buf = buf[n:]
+		switch kind {
+		case "xtversion":
+			r.XTVersion = payload
+		case "rgb":
+			r.RGB = true
+		case "da2":
+			r.DA2 = payload
+		case "da1":
+			r.DA1 = true
+		}
+	}
+	return r, rest
+}
+
+// consumeReply reports the length of one reply at the start of buf.
+func consumeReply(buf []byte) (n int, ok bool, kind, payload string) {
+	if len(buf) < 2 || buf[0] != 0x1b {
+		return 0, false, "", ""
+	}
+	if buf[1] == 'P' {
+		end := indexST(buf)
+		if end < 0 {
+			return 0, false, "", ""
+		}
+		body := string(buf[2:end])
+		switch {
+		case strings.HasPrefix(body, ">|"):
+			return end + 2, true, "xtversion", body[2:]
+		case strings.HasPrefix(body, "1+r") && strings.Contains(strings.ToUpper(body), "524742"):
+			return end + 2, true, "rgb", body
+		default:
+			// Some other DCS. If it is a complete ST-terminated sequence,
+			// drop it rather than deliver it as keys. Incomplete DCS falls
+			// through as user input via ok=false only when ST is missing.
+			return end + 2, true, "drop", ""
+		}
+	}
+	if buf[1] != '[' {
+		return 0, false, "", ""
+	}
+	i := 2
+	for i < len(buf) && i < 64 {
+		c := buf[i]
+		if c >= 0x40 && c <= 0x7e {
+			body := string(buf[2:i])
+			final := c
+			switch {
+			case final == 'c' && strings.HasPrefix(body, ">"):
+				return i + 1, true, "da2", body
+			case final == 'c' && (strings.HasPrefix(body, "?") || body == ""):
+				return i + 1, true, "da1", body
+			case final == 'c' && strings.HasPrefix(body, "="):
+				return i + 1, true, "drop", ""
+			default:
+				return 0, false, "", ""
+			}
+		}
+		i++
+	}
+	return 0, false, "", ""
+}
+
+func indexST(buf []byte) int {
+	// ST is ESC \ . Also accept the 8-bit C1 ST (0x9c) though we rarely see it.
+	for i := 2; i < len(buf)-1; i++ {
+		if buf[i] == 0x1b && buf[i+1] == '\\' {
+			return i
+		}
+	}
+	return -1
+}
