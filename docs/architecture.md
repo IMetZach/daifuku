@@ -216,6 +216,10 @@ Queries (XTVERSION, XTGETTCAP for `TN` and `RGB`, DA2, DA3, DA1) run only when `
 
 `SetCursor` shows the hardware cursor and parks it after the diff. `HideCursor` puts it back. Open still hides the cursor, and mouse tracking stays off until `WithMouse`.
 
+## Documentation and examples
+
+[Getting started](getting-started.md), the [API overview](api.md), and [compatibility](compatibility.md) are the user-facing docs. Godoc on the `daifuku` package is the identifier reference. `examples/demo` is the manual harness: profile panel, event log, planes, mouse, and wide text. `examples/keys`, `examples/paint`, `examples/split`, and `examples/unicode` are the small ones.
+
 ## Still open
 
 

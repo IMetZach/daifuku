@@ -1,0 +1,73 @@
+# API overview
+
+The public API is the module root, `github.com/IMetZach/daifuku`. Godoc on each exported name is the detailed reference (`go doc github.com/IMetZach/daifuku`). This page is the map. A test fails the build when a new export has no doc comment.
+
+Programs should not import `internal/`.
+
+## Screen
+
+`Open(opts ...Option) (*Screen, error)` takes the terminal. Useful options:
+
+| Option | Effect |
+| --- | --- |
+| `WithMouse(MouseButtons)` | Press, release, and drag. Off unless you pass this. |
+| `WithMouse(MouseAny)` | Also motion with no button. |
+| `WithMouse(MouseOff)` | Same as omitting `WithMouse`. |
+| `WithProfile(name)` | Force a capability row. Unknown names are ignored. |
+| `WithQueryTimeout(d)` | Cap identity queries. Zero disables them. |
+| `WithSize(w, h)` | Skip the size probe. A later resize still applies on a real terminal. |
+| `WithInput`, `WithOutput` | Replace stdin and stdout. Input must be an `*os.File`. |
+| `WithoutTTY` | Skip raw mode and signals. Tests use this. |
+
+`Close` is idempotent and safe on a nil `Screen`. `Flush` returns `ErrClosed` after `Close` or after a signal has restored the terminal. `ErrNotATerminal` and `ErrUnsupportedOS` come from `Open`.
+
+`Size` is the grid in cells. `Terminal` is the profile name and color count. `Info` is the rest of the row: paste, focus, synchronized output, bce, italics, underline styles, and whether mouse tracking is actually on. `ColorDirect` (`1 << 24`) is the truecolor sentinel.
+
+`Events` is the stream. The channel closes when input ends. Do not close it yourself.
+
+`SetCursor` and `HideCursor` control the hardware cursor. `Open` hides it.
+
+## Drawing
+
+`SetCell`, `SetString`, and `Clear` target the root plane. `StringWidth` is the column count `SetString` uses (Unicode 15.0.0, ambiguous width 1).
+
+`Style` is the zero value for "terminal default". Chain `WithAttr`, `WithFG`, `WithBG`, and `WithUnderline`. Attributes are `Bold`, `Dim`, `Italic`, `Underline`, `Blink`, `Reverse`, and `Strike`. Underline variants are `UnderlineSingle`, `UnderlineDouble`, `UnderlineCurly`, `UnderlineDotted`, and `UnderlineDashed`. The profile may downgrade a variant to a single underline.
+
+`Indexed` and `RGB` build colors. Palette names `Black` through `BrightWhite` are the 0–15 indexes.
+
+## Planes
+
+`Root` is the full-screen opaque plane. `NewPlane(x, y, w, h)` adds a child of the root. `Plane.NewPlane` adds a child clipped to that plane.
+
+| Method | Behavior |
+| --- | --- |
+| `Move`, `Origin` | Position relative to the parent. The root ignores `Move`. |
+| `Resize`, `Size` | Grid size. The top-left content is kept. A wide glyph that no longer fits becomes one space. |
+| `SetZ`, `Z`, `Raise`, `Lower` | Stacking among non-root planes. Higher Z paints later. The root stays at the bottom. |
+| `SetBase`, `SetPassthrough`, `Passthrough` | Undrawn cells are either an opaque style or a window onto the planes below. New planes pass through. |
+| `Fill`, `Clear`, `Erase` | Cover with a style, return to the base, or punch a transparent hole. |
+| `SetCell`, `SetString` | Draw in local coordinates. |
+| `Parent`, `Close` | The clip parent, and removing a plane and its children. |
+
+`Flush` flattens the stack, then diffs. Wide graphemes that would be torn by a higher plane or a clip edge are repaired before any bytes are written.
+
+## Events
+
+Every value on `Events` implements `Event`.
+
+| Type | When |
+| --- | --- |
+| `KeyEvent` | A decoded key. `Key.Code`, `Key.Rune`, `Key.Mod`. `Key.String` is a readable name. `Key.IsCtrl` matches a control letter. |
+| `ResizeEvent` | The grid already has `Width` and `Height`. |
+| `SignalEvent` | `SIGINT` or `SIGTERM`. The terminal is already restored. |
+| `MouseEvent` | SGR 1006. `X`, `Y`, `Button`, `Action`, `Mod`. Absent until `WithMouse`. |
+| `PasteEvent` | The text between bracketed-paste markers. |
+| `FocusEvent` | `Focused` for `CSI I` / `CSI O`. |
+
+`MouseAction` is `MousePress`, `MouseRelease`, `MouseDrag`, `MouseMove`, or `MouseWheel`. `MouseButton` includes `ButtonLeft`, `ButtonMiddle`, `ButtonRight`, `ButtonNone`, and the four wheel directions.
+
+`ModShift`, `ModAlt`, and `ModCtrl` are the modifier bits. Key codes run from `KeyRune` and `KeyEnter` through the arrows, editing keys, and `KeyF1`–`KeyF12`.
+
+## What is not in the API
+
+There is no window-widget set, no text layout beyond one row, and no Windows console backend. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip.
