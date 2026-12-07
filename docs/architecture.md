@@ -208,15 +208,14 @@ Enter and exit use `CSI 0 m` only. They do not emit SGR 10, SI, or `ESC ( B`. Mo
 
 Queries (XTVERSION, XTGETTCAP for `TN` and `RGB`, DA2, DA3, DA1) run only when `QueriesOK` is set, which is false for screen, tmux, the Linux console, and Apple Terminal. The budget defaults to 80ms (`WithQueryTimeout` changes or disables it). A late or missing reply does not block `Open`. Positive replies can upgrade an unknown or generic xterm row; silence never downgrades.
 
-## Planned next steps
+## Phase 3
 
-1. **Terminfo and probes.** Parse the local terminfo entry (or a curated subset) into `caps.Set`, with `XTerm` as the fallback. Probe `COLORTERM`, `TERM`, and da1/da2 only where it changes behavior. Honor `NO_COLOR`.
-2. **Richer attributes.** Capability-gated italics, underline styles, and default-fg/bg queries. The cell already stores the bits; the missing part is knowing whether the terminal honors them.
-3. **SGR mouse.** Enable 1000/1002/1003 with 1006 (SGR), decode `CSI < ... M/m` into a `MouseEvent`, and cover focus events. Keep legacy `CSI M` off unless a terminal cannot do SGR.
-4. **Unicode width.** Replace `internal/width.Rune`, paint continuation cells, and add property tests. `SetString` already steps by width.
-5. **Kitty keyboard protocol.** Flags, event types, and report-all-keys on top of the `CSI u` hook.
-6. **Planes.** A compositor that flattens z-ordered, clipped planes into `cell.Display` before `Flush`.
-7. **Damage tweaks.** Erase-line is in place. Runs of identical styled blanks could use repeat or rectangular delete later; measure before adding them.
-8. **Windows console backend**, as above.
-9. **Compatibility matrix.** Real-emulator checks fed by `docs/compat/`, once that research exists.
-10. **A fuller demo** than `examples/hello`: color, mouse, planes, and wide text, when those pieces exist.
+Planes and layers are not built. `cell.Display` is one grid on purpose: a later compositor should flatten z-ordered, clipped planes into that grid and keep using `Flush`. The public `Screen` can grow a plane API without changing the diff.
+
+Also still open:
+
+- Kitty keyboard flags beyond the `CSI u` hook, and pixel mouse (1016) after a positive DECRQM.
+- Kitty's default-background RGB nudge. It needs the user's background color, which is not queried.
+- A Windows console backend, as described above.
+- Recorded probes under `docs/compat/probes/` and a pass that replaces matrix cells marked unverified.
+- Ambiguous East Asian width as a profile switch (xterm `cjkWidth`). The default remains 1.

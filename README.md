@@ -4,9 +4,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Status
 
-**Phase 2, in progress.** Raw mode, the alternate screen, diff-based updates, keyboard and resize events, Unicode column width, and a curated terminal profile table are implemented. Profiles follow `docs/compat`: multiplexers win over the outer emulator, `NO_COLOR` forces monochrome, and identity queries give up after 80ms. The API is still young and may change.
-
-Colors follow the profile: 16, 256, or 24-bit, with semicolon or colon truecolor syntax and a downgrade when the terminal cannot show the requested depth. SGR 1006 mouse is off until the application calls `WithMouse` (`MouseButtons` for press, release, and drag; `MouseAny` to add hover). Bracketed paste and focus events are delivered on the same channel. Planes and layers are phase 3. See [docs/architecture.md](docs/architecture.md).
+**Phase 2.** Raw mode, the alternate screen, diff updates, keyboard and resize events, Unicode column width, terminal profiles, color-depth downgrades, and opt-in SGR mouse are implemented. The API can still change. Planes and layers are phase 3. See [docs/architecture.md](docs/architecture.md) and [docs/compat/](docs/compat/recommendations.md).
 
 `CGO_ENABLED` stays `0`. The module does not import C.
 
@@ -14,15 +12,20 @@ Colors follow the profile: 16, 256, or 24-bit, with semicolon or colon truecolor
 
 Linux and macOS are the tested targets. Other Unix systems compile the same POSIX backend but are not in CI. Windows builds, and `Open` returns an error instead of touching the console. What a Windows backend needs is written up in the architecture doc.
 
-## Quick start
+## Getting started
 
 From a clone, in a real terminal:
 
 ```bash
 go run ./examples/hello
+go run ./examples/showcase
 ```
 
-The demo draws a title, shows the terminal size, updates that size when you resize the window, echoes each key, and quits on `q`, `Q`, or Ctrl-C.
+`hello` draws a title, shows the terminal size, updates it on resize, echoes keys, and quits on `q`, `Q`, or Ctrl-C.
+
+`showcase` adds a 16-color bar, a truecolor swatch (downgraded when the profile cannot show it), underline styles, CJK and emoji text, and live paste and focus lines. It calls `WithMouse(MouseButtons)` so pointer events show up; `Open` alone does not enable mouse tracking.
+
+`DAIFUKU_PROFILE` forces a row from the compatibility table (`kitty`, `xterm`, `tmux`, `linux`, …). `NO_COLOR` set to any value, including empty, drops color and leaves the other capabilities alone. A multiplexer (`TMUX`, `STY`, or a `screen`/`tmux` `TERM`) is matched before the outer emulator. Mouse reporting stays off unless the program passes `WithMouse(MouseButtons)` or `WithMouse(MouseAny)`. The Linux console and GNU screen ignore that request.
 
 Use it as a library:
 
