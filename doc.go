@@ -9,8 +9,11 @@
 // sequences, the cell engine, input parsing, and Unicode width live under
 // internal/. Programs should not import those packages.
 //
-// Phase 1 covers raw mode, the alternate screen, a cell buffer with
-// diff-based updates, keyboard events, and SIGWINCH. Mouse, terminfo
-// queries, real Unicode width, and layered planes are later phases.
+// The screen is a stack of planes. The root plane is what SetCell and
+// SetString draw on. Extra planes clip to their parent, stack by z-order,
+// and pass undrawn cells through unless SetBase makes them opaque. Flush
+// flattens that stack into one grid and still writes only the cells that
+// changed.
+//
 // CGO_ENABLED must stay 0; the module does not import C.
 package daifuku

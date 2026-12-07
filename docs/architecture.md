@@ -88,7 +88,7 @@ If the write fails, the back buffer is left unchanged and the display is marked 
 
 `Resize` keeps the overlapping front-buffer rectangle, throws away the back buffer, and invalidates. The emulator's own reflow is not something we can diff against, so the next flush sends a full clear. `ResizeEvent` is delivered after the grid has changed; the program redraws and calls `Flush`. There is no synthetic resize at startup — call `Size`.
 
-A future plane/layer API (notcurses-style z-order, clipping, per-plane damage) should composite into this grid and keep using `Flush`. `Display` is deliberately one plane.
+Planes composite into this grid and keep using `Flush`. `Display` is still one plane: the flattened result. `internal/plane` owns z-order, parent clipping, and passthrough. Wide graphemes that a higher plane or a clip edge would tear become a single-column space in the glyph's style.
 
 ### Input (`internal/input`)
 
@@ -105,7 +105,7 @@ The parser is a pure function of bytes plus `Flush`. It understands:
 
 A lone ESC is not a key until `Flush`. The screen calls `Flush` after 50ms of silence. That is the usual xterm compromise between "ESC is a key" and "ESC starts a sequence". The timeout restarts on every new chunk so a slow but continuous sequence is not cut in half.
 
-Sequences with a private-parameter prefix (`<`, `=`, `>`, `?`), including SGR mouse reports, are consumed and dropped. Mouse tracking is not enabled, so those bytes should not arrive. Dropping them keeps the parser aligned if they do. Legacy mouse (`CSI M` plus three raw bytes) is not decoded; do not enable it.
+SGR mouse (`CSI < … M` / `m`), bracketed paste, and focus (`CSI I` / `CSI O`) are decoded. Mouse tracking stays off until `WithMouse`, so those reports do not arrive unless the application asked. Other private-parameter sequences are consumed and dropped so the parser stays aligned. Legacy mouse (`CSI M` plus three raw bytes) is not decoded.
 
 The full Kitty keyboard protocol (flags, event types, report-all-keys) is not implemented.
 
@@ -208,11 +208,16 @@ Enter and exit use `CSI 0 m` only. They do not emit SGR 10, SI, or `ESC ( B`. Mo
 
 Queries (XTVERSION, XTGETTCAP for `TN` and `RGB`, DA2, DA3, DA1) run only when `QueriesOK` is set, which is false for screen, tmux, the Linux console, and Apple Terminal. The budget defaults to 80ms (`WithQueryTimeout` changes or disables it). A late or missing reply does not block `Open`. Positive replies can upgrade an unknown or generic xterm row; silence never downgrades.
 
-## Phase 3
+## Planes
 
-Planes and layers are not built. `cell.Display` is one grid on purpose: a later compositor should flatten z-ordered, clipped planes into that grid and keep using `Flush`. The public `Screen` can grow a plane API without changing the diff.
+`Screen.Root` is an opaque plane the size of the terminal. `SetCell`, `SetString`, and `Clear` draw there, so a program that never creates another plane behaves as before. `NewPlane` adds a child clipped to its parent. The child's origin is the parent's top left. Undrawn cells on a new plane are passthrough. `SetBase` fills that base with an opaque style, and `Erase` punches a hole. `Move`, `Resize`, `SetZ`, `Raise`, and `Lower` change geometry and stacking. The root stays underneath every other plane.
 
-Also still open:
+`Flush` flattens the tree into `cell.Display` and diffs that. A wide cluster is copied only when every column is free and inside the clip. Otherwise the primary becomes a space and no orphan continuation is emitted.
+
+`SetCursor` shows the hardware cursor and parks it after the diff. `HideCursor` puts it back. Open still hides the cursor, and mouse tracking stays off until `WithMouse`.
+
+## Still open
+
 
 - Kitty keyboard flags beyond the `CSI u` hook, and pixel mouse (1016) after a positive DECRQM.
 - Kitty's default-background RGB nudge. It needs the user's background color, which is not queried.

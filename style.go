@@ -24,23 +24,36 @@ const (
 	// ColorRGB is a 24-bit color.
 	ColorRGB = cell.ColorRGB
 
-	Bold      = cell.Bold
-	Dim       = cell.Dim
-	Italic    = cell.Italic
+	// Bold is SGR 1.
+	Bold = cell.Bold
+	// Dim is SGR 2.
+	Dim = cell.Dim
+	// Italic is SGR 3. GNU screen does not receive it.
+	Italic = cell.Italic
+	// Underline is SGR 4. The variant comes from UnderlineStyle.
 	Underline = cell.Underline
-	Blink     = cell.Blink
-	Reverse   = cell.Reverse
-	Strike    = cell.Strike
+	// Blink is SGR 5.
+	Blink = cell.Blink
+	// Reverse is SGR 7.
+	Reverse = cell.Reverse
+	// Strike is SGR 9.
+	Strike = cell.Strike
 )
 
 // UnderlineStyle selects a single, double, curly, dotted, or dashed underline.
 type UnderlineStyle = cell.UnderlineStyle
 
 const (
+	// UnderlineSingle is the default underline.
 	UnderlineSingle = cell.UnderlineSingle
+	// UnderlineDouble is SGR 21 where the profile treats 21 as double
+	// underline, and a single underline otherwise.
 	UnderlineDouble = cell.UnderlineDouble
-	UnderlineCurly  = cell.UnderlineCurly
+	// UnderlineCurly is SGR 4:3 where the profile has underline styles.
+	UnderlineCurly = cell.UnderlineCurly
+	// UnderlineDotted is SGR 4:4 where the profile has underline styles.
 	UnderlineDotted = cell.UnderlineDotted
+	// UnderlineDashed is SGR 4:5 where the profile has underline styles.
 	UnderlineDashed = cell.UnderlineDashed
 )
 

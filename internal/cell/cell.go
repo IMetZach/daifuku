@@ -1,8 +1,8 @@
 // Package cell is the screen engine: a grid of cells and a diff that emits
 // the smallest practical sequence of cursor moves, SGR, and erase commands.
 //
-// A later phase can stack notcurses-style planes above Display. The
-// compositor would flatten planes into this grid and keep using Flush.
+// Planes live in internal/plane. Their compositor flattens into this grid
+// and Flush stays the only writer of cursor moves and SGR.
 package cell
 
 // Attr is a bitmask of character attributes. Values match the SGR numbers
@@ -105,18 +105,19 @@ func (s Style) WithUnderline(u UnderlineStyle) Style {
 // Cluster is the grapheme drawn by a primary cell. Width is the number of
 // columns that grapheme occupies: 1 for a normal cell, 2 or more for a wide
 // one. The following Width-1 cells are continuations (Width 0, empty
-// Cluster). A later plane compositor can flatten into this same grid.
+// Cluster). The plane compositor flattens into this same grid.
 type Cell struct {
-	Cluster string
-	Rune    rune
-	Attr    Attr
-	FG      Color
-	BG      Color
-	Width   int
+	Cluster   string
+	Rune      rune
+	Attr      Attr
+	Underline UnderlineStyle
+	FG        Color
+	BG        Color
+	Width     int
 }
 
 func (c Cell) style() Style {
-	return Style{Attr: c.Attr, FG: c.FG, BG: c.BG}
+	return Style{Attr: c.Attr, Underline: c.Underline, FG: c.FG, BG: c.BG}
 }
 
 func blankCell() Cell {
