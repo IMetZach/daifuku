@@ -142,6 +142,16 @@ func Open(opts ...Option) (*Screen, error) {
 		if !term.IsTerminal(fd) {
 			return nil, ErrNotATerminal
 		}
+		if runtime.GOOS == "windows" {
+			// A generic xterm TERM on a Windows console is ConPTY or
+			// conhost, not xterm. Windows Terminal was already selected
+			// from WT_SESSION. Keep the mouse choice made above.
+			next := profile.ForConsole(prof)
+			next.Mouse = prof.Mouse
+			next.Motion = prof.Motion
+			prof = next
+			s.prof = prof
+		}
 		st, err := term.MakeRaw(fd)
 		if err != nil {
 			if errors.Is(err, term.ErrNoVT) {

@@ -39,7 +39,11 @@ jobs:
             git config core.autocrlf false
             git reset --hard
           fi
-          test -z "$(gofmt -l .)"
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            printf '%s\n' "$files"
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Test

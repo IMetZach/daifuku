@@ -7,10 +7,7 @@
 // alternate-screen mode, or the direct-color syntax chosen here.
 package profile
 
-import (
-	"runtime"
-	"strings"
-)
+import "strings"
 
 // Colors is how many colors the profile will emit. ColorDirect means 24-bit.
 const (
@@ -173,10 +170,6 @@ func Headless() Profile {
 }
 
 func detectIdentity(env Environ) Profile {
-	return detectOn(env, runtime.GOOS)
-}
-
-func detectOn(env Environ, goos string) Profile {
 	term := env["TERM"]
 	if p, ok := Lookup(env["DAIFUKU_PROFILE"]); ok {
 		return adjustColorDepth(p, term)
@@ -203,25 +196,27 @@ func detectOn(env Environ, goos string) Profile {
 		return windowsTerminal()
 	}
 	if p, ok := fromTERM(term); ok {
-		// On Windows a generic xterm TERM is the console host or a ConPTY
-		// client, not xterm. Windows Terminal is selected by WT_SESSION above.
-		if goos == "windows" && genericConsoleTERM(term) {
-			return conhost()
-		}
 		return p
-	}
-	if goos == "windows" {
-		return conhost()
 	}
 	return unknown(term, env["COLORTERM"])
 }
 
-func genericConsoleTERM(term string) bool {
-	switch term {
-	case "", "dumb", "cygwin", "xterm", "xterm-256color", "xterm-direct":
-		return true
+// ForConsole replaces a generic row with the Windows console host profile.
+// Open calls it only when stdin is actually a console. TERM=xterm-256color
+// on Windows is what ConPTY sets; it is not evidence of xterm. Windows
+// Terminal is already chosen from WT_SESSION, and mintty from TERM_PROGRAM,
+// so those rows are left alone. A monochrome flag from NO_COLOR is kept.
+func ForConsole(p Profile) Profile {
+	switch p.Name {
+	case "xterm", "xterm-direct", "unknown":
+		c := conhost()
+		if p.Monochrome {
+			c.Colors = ColorNone
+			c.Monochrome = true
+		}
+		return c
 	default:
-		return false
+		return p
 	}
 }
 

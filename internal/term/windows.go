@@ -4,6 +4,7 @@ package term
 
 import (
 	"errors"
+	"io"
 	"sync"
 	"time"
 	"unsafe"
@@ -194,16 +195,22 @@ func GetSize(fd int) (int, int, error) {
 	return w, hgt, nil
 }
 
-// PollRead waits up to timeout for input. Virtual-terminal input is read
-// as bytes. Otherwise input records are translated by Encoder.
+// PollRead waits up to timeout for input. A raw console uses virtual-terminal
+// bytes or translated input records. Any other handle, including the pipes
+// tests use with WithoutTTY, is polled with PeekNamedPipe so a read cannot
+// block past the deadline and cannot fail just because it is not a console.
 func PollRead(fd int, buf []byte, timeout time.Duration) (int, error) {
 	if len(buf) == 0 {
 		return 0, nil
 	}
-	s := activeState()
-	if s == nil || handle(fd) != s.in {
-		return 0, errors.New("term: console is not in raw mode")
+	h := handle(fd)
+	if s := activeState(); s != nil && s.in == h {
+		return s.pollConsole(buf, timeout)
 	}
+	return pollPipe(h, buf, timeout)
+}
+
+func (s *State) pollConsole(buf []byte, timeout time.Duration) (int, error) {
 	if n := s.drain(buf); n > 0 {
 		return n, nil
 	}
@@ -252,6 +259,48 @@ func PollRead(fd int, buf []byte, timeout time.Duration) (int, error) {
 		return 0, ErrTimeout
 	}
 	return n, nil
+}
+
+func pollPipe(h windows.Handle, buf []byte, timeout time.Duration) (int, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		avail, err := peekAvail(h)
+		if err != nil {
+			if errors.Is(err, windows.ERROR_BROKEN_PIPE) {
+				return 0, io.EOF
+			}
+			return 0, err
+		}
+		if avail > 0 {
+			var done uint32
+			if err := windows.ReadFile(h, buf, &done, nil); err != nil {
+				if errors.Is(err, windows.ERROR_BROKEN_PIPE) {
+					return 0, io.EOF
+				}
+				return 0, err
+			}
+			if done == 0 {
+				return 0, io.EOF
+			}
+			return int(done), nil
+		}
+		if !time.Now().Before(deadline) {
+			return 0, ErrTimeout
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func peekAvail(h windows.Handle) (uint32, error) {
+	var avail uint32
+	r, _, e := procPeekNamedPipe.Call(uintptr(h), 0, 0, 0, uintptr(unsafe.Pointer(&avail)), 0)
+	if r == 0 {
+		if e == nil {
+			return 0, errors.New("term: peek named pipe")
+		}
+		return 0, e
+	}
+	return avail, nil
 }
 
 func (s *State) drain(buf []byte) int {
@@ -404,6 +453,7 @@ var (
 	procAllocConsole                  = kernel32.NewProc("AllocConsole")
 	procFreeConsole                   = kernel32.NewProc("FreeConsole")
 	procWriteConsoleInputW            = kernel32.NewProc("WriteConsoleInputW")
+	procPeekNamedPipe                 = kernel32.NewProc("PeekNamedPipe")
 )
 
 func getConsoleCP() uint32 {

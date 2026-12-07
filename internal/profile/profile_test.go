@@ -123,25 +123,33 @@ func TestMouseOffOnEveryProfile(t *testing.T) {
 }
 
 func TestWindowsConsoleIdentity(t *testing.T) {
-	wt := detectOn(Environ{"WT_SESSION": "1", "TERM": "xterm-256color"}, "windows")
+	wt := Detect(Environ{"WT_SESSION": "1", "TERM": "xterm-256color"}, "")
 	if wt.Name != "windows-terminal" || wt.Direct != DirectColonEmpty || wt.BCE || wt.Focus || !wt.SyncOutput {
 		t.Fatalf("windows terminal %+v", wt)
 	}
-	ch := detectOn(Environ{"TERM": "xterm-256color"}, "windows")
+	// The table itself stays portable. The console host row is applied
+	// only when Open sees a Windows console.
+	base := Detect(Environ{"TERM": "xterm-256color"}, "")
+	if base.Name != "xterm" || base.Colors != Color256 {
+		t.Fatalf("table %+v", base)
+	}
+	ch := ForConsole(base)
 	if ch.Name != "conhost" || ch.Direct != DirectColonEmpty || ch.BCE || ch.SyncOutput || !ch.QueriesOK {
 		t.Fatalf("conhost %+v", ch)
 	}
-	if detectOn(Environ{"TERM": "xterm-256color"}, "linux").Name != "xterm" {
-		t.Fatal("linux should keep the xterm row")
+	if ForConsole(Detect(Environ{"TERM": "xterm-kitty"}, "")).Name != "kitty" {
+		t.Fatal("specific TERM still wins")
 	}
-	if detectOn(Environ{"TERM": "xterm-kitty"}, "windows").Name != "kitty" {
-		t.Fatal("specific TERM still wins on windows")
-	}
-	if detectOn(Environ{"TERM_PROGRAM": "mintty", "TERM": "xterm"}, "windows").Name != "mintty" {
+	if ForConsole(Detect(Environ{"TERM_PROGRAM": "mintty", "TERM": "xterm"}, "")).Name != "mintty" {
 		t.Fatal("mintty")
 	}
-	if detectOn(Environ{}, "windows").Name != "conhost" {
-		t.Fatal("bare windows env")
+	bare := ForConsole(Detect(Environ{"TERM": "dumb", "COLORTERM": "truecolor"}, ""))
+	if bare.Name != "conhost" || !bare.Monochrome && bare.Colors != ColorDirect {
+		t.Fatalf("bare console %+v", bare)
+	}
+	mono := ForConsole(Detect(Environ{"NO_COLOR": "1", "TERM": "xterm-256color"}, ""))
+	if mono.Name != "conhost" || !mono.Monochrome {
+		t.Fatalf("no color %+v", mono)
 	}
 }
 

@@ -16,7 +16,7 @@ func TestConsoleRawRoundTrip(t *testing.T) {
 	if err != nil || !IsTerminal(int(in)) {
 		r, _, e := procAllocConsole.Call()
 		if r == 0 {
-			t.Skipf("no console (%v) and AllocConsole failed: %v", err, e)
+			t.Fatalf("stdin is not a console (%v) and AllocConsole failed: %v", err, e)
 		}
 		t.Cleanup(func() { procFreeConsole.Call() })
 		in, err = windows.GetStdHandle(windows.STD_INPUT_HANDLE)
