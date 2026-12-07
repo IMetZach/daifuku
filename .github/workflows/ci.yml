@@ -32,7 +32,14 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Format
-        run: test -z "$(gofmt -l .)"
+        run: |
+          # windows-latest checks the tree out with core.autocrlf=true, so
+          # gofmt lists every file. The repository stores LF.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            git config core.autocrlf false
+            git reset --hard
+          fi
+          test -z "$(gofmt -l .)"
       - name: Vet
         run: go vet ./...
       - name: Test
