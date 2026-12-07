@@ -13,15 +13,29 @@ CGO_ENABLED=0 go vet ./...
 CGO_ENABLED=0 go build ./...
 ```
 
-`gofmt -l .` should print nothing. CI runs fmt, vet, tests, and a cgo-disabled build on Linux and macOS.
+`gofmt -l .` should print nothing. CI runs fmt, vet, tests, a cgo-disabled build on Linux and macOS, and a Windows cross-compile. The repository is SHA-256, so the checkout action must be v7 or newer.
 
-Tests for the cell diff and the input parser do not need a terminal. They write to a buffer or push bytes into the parser. Screen tests use `os.Pipe` with `WithoutTTY`. A separate pty test (`pty_unix_test.go`) checks raw mode, resize, panic restore, and SIGINT on Linux and macOS. It skips if `/dev/ptmx` cannot be opened.
+Tests for the cell diff, the compositor, and the input parser do not need a terminal. They write to a buffer or push bytes into the parser. Screen tests use `os.Pipe` with `WithoutTTY`. A separate pty test (`pty_unix_test.go`) checks raw mode, resize, panic restore, and SIGINT on Linux and macOS. It skips if `/dev/ptmx` cannot be opened.
 
-Run the demo in a real terminal:
+`examples/demo` has headless tests that draw every page at a few sizes, including 1×1. Run the programs themselves in a real terminal:
 
 ```bash
 go run ./examples/hello
+go run ./examples/demo
 ```
+
+### Golden output
+
+Cursor motion and SGR are part of the contract. `internal/cell/diff_test.go` and `internal/profile/profile_test.go` compare exact byte strings. If you change a sequence, update the golden string and say why in the commit. Profile enter and exit sequences are golden too, including "mouse stays off unless the test sets it".
+
+### Property tests
+
+`testing/quick` covers two invariants that table tests miss:
+
+- `internal/width`: cluster widths sum to the string width.
+- `internal/plane`: for stacks of width-1 cells, the composite matches an independent topmost-opaque oracle; a passthrough plane with nothing drawn changes nothing; random stacks that include wide graphemes stay well formed (no orphan continuation, no wide glyph past the edge of its row).
+
+A new compositing rule needs a property, not only a fixture. The oracle must not call `Composite`.
 
 ## Layout
 
@@ -30,8 +44,12 @@ The public API is the module root. New features should land in `internal/` unles
 - `internal/term` — raw mode, size, poll
 - `internal/caps` — escape sequences
 - `internal/cell` — grid and diff
-- `internal/input` — key decoding
+- `internal/plane` — z-order, clipping, compositor
+- `internal/input` — key, mouse, paste, and focus decoding
 - `internal/width` — column width
+- `internal/profile` — the capability table
+
+User-facing docs are `docs/getting-started.md`, `docs/api.md`, `docs/compatibility.md`, and `docs/architecture.md`. Godoc on every exported identifier is required; `TestExportedDocs` fails the build otherwise.
 
 Do not add files under `docs/compat/`. That directory is a separate terminal-quirks workstream. Workarounds from it should show up later as data or branches inside `internal/caps` and `internal/input`, with a test that names the quirk.
 
@@ -43,6 +61,18 @@ Do not add files under `docs/compat/`. That directory is a separate terminal-qui
 - Column width comes from `github.com/rivo/uniseg` (Unicode 15.0.0). Do not call C `wcwidth`. Property tests live in `internal/width`.
 - `Close` must stay idempotent and must keep restoring the terminal on panic and on SIGINT/SIGTERM. Add a test if you change that path.
 - One `Screen` per process.
+
+## Real-terminal matrix
+
+`docs/compat/` is the literature review. Do not add files there. `docs/compatibility.md` is the user-facing summary of what the code actually does.
+
+The research notes describe three layers. This is the plan, and how much of it exists:
+
+1. **Encoder fixtures.** In CI today. `internal/profile` checks enter, exit, color syntax, and that mouse modes are absent until a test turns them on. There is no SGR 10, SI, or `ESC ( B` on that path.
+2. **A strict reader for our own output.** Not built as a separate VT checker. The diff tests and the plane well-formed checks cover the sequences we generate, including wide cells and the last-column pending wrap (the cursor is treated as unknown after that write). They do not prove an emulator agrees.
+3. **Recorded probes, then optional live jobs.** Not in CI. A future `daifuku-probe` would send DA1/DA2/DA3, XTVERSION, XTGETTCAP, and a cursor-position check for a space, a CJK ideograph, an emoji, and a ZWJ sequence, with a deadline, and check the text report into the research notes. Live jobs (tmux and screen in a pty, xterm under Xvfb, the others only when a runner has them) stay optional. Do not wait on DA1 with no deadline. Do not enable 1003 in CI. Screenshot diffs of a full TUI are not the plan.
+
+Until a probe is checked in, treat the matrix as literature. `examples/demo` is the manual harness: it shows the detected profile and logs keys, mouse, paste, focus, and resize.
 
 ## Commit and review
 

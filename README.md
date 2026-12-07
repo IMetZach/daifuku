@@ -4,7 +4,12 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Status
 
-**Phase 3, in progress.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack and clip, then flatten into the same cell diff. The API can still change. See [docs/architecture.md](docs/architecture.md).
+**Phase 3.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack, clip, and pass undrawn cells through, then flatten into the same cell diff. The API can still change.
+
+- [Getting started](docs/getting-started.md)
+- [API overview](docs/api.md) (godoc is the detailed reference)
+- [Compatibility](docs/compatibility.md)
+- [Architecture](docs/architecture.md)
 
 `CGO_ENABLED` stays `0`. The module does not import C.
 
@@ -18,12 +23,14 @@ From a clone, in a real terminal:
 
 ```bash
 go run ./examples/hello
-go run ./examples/showcase
+go run ./examples/demo
 ```
 
 `hello` draws a title, shows the terminal size, updates it on resize, echoes keys, and quits on `q`, `Q`, or Ctrl-C.
 
-`showcase` adds a 16-color bar, a truecolor swatch (downgraded when the profile cannot show it), underline styles, CJK and emoji text, and live paste and focus lines. It calls `WithMouse(MouseButtons)` so pointer events show up; `Open` alone does not enable mouse tracking.
+`demo` is the tour: a mochi, stacked planes you can move, mouse painting, a Unicode table, and a side panel with the detected profile and a live event log. It calls `WithMouse(MouseButtons)`. `Open` alone does not enable mouse tracking.
+
+Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`.
 
 `DAIFUKU_PROFILE` forces a row from the compatibility table (`kitty`, `xterm`, `tmux`, `linux`, …). `NO_COLOR` set to any value, including empty, drops color and leaves the other capabilities alone. A multiplexer (`TMUX`, `STY`, or a `screen`/`tmux` `TERM`) is matched before the outer emulator. Mouse reporting stays off unless the program passes `WithMouse(MouseButtons)` or `WithMouse(MouseAny)`. The Linux console and GNU screen ignore that request.
 
@@ -71,12 +78,13 @@ The public API is this module root: `Open`, `Screen`, styles, keys, and events. 
 
 | Package | Role |
 | --- | --- |
-| `daifuku` | Screen, events, styles, keys |
+| `daifuku` | Screen, planes, events, styles, keys |
 | `internal/term` | Raw mode, window size, timed reads |
 | `internal/caps` | xterm/DEC sequences; the seam for terminfo later |
 | `internal/cell` | Cell grid and diff |
 | `internal/plane` | Z-order, clipping, and the compositor |
-| `internal/input` | Byte stream to key events |
+| `internal/input` | Keys, SGR mouse, paste, and focus |
+| `internal/profile` | Capability table |
 | `internal/width` | Unicode 15.0.0 column width (grapheme clusters) |
 
 ## License
