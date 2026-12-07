@@ -65,6 +65,9 @@ type Screen struct {
 //   - a panic in the input or signal goroutine, which restores before the
 //     process crashes
 //
+// Mouse tracking is off. Pass WithMouse if the application wants SGR
+// reports; otherwise the terminal keeps text selection.
+//
 // Do not call os.Exit while a screen is open; it skips deferred Close.
 // Ctrl-C is delivered as a KeyEvent (raw mode disables ISIG) and also, if
 // a SIGINT arrives from outside the process, as a SignalEvent.
@@ -100,6 +103,17 @@ func Open(opts ...Option) (*Screen, error) {
 		if p, ok := profile.Lookup(cfg.profile); ok {
 			p.QueriesOK = false
 			prof = p
+		}
+	}
+	// Mouse tracking is opt-in. Profiles only record SGR support; text
+	// selection stays with the terminal until the application asks.
+	supported := prof.SGRMouse
+	prof.Mouse = profile.MouseNone
+	prof.Motion = false
+	if cfg.mouseSet && supported && cfg.mouse != MouseOff {
+		prof.Mouse = profile.MouseSGR
+		if cfg.mouse == MouseAny {
+			prof.Motion = true
 		}
 	}
 	s := &Screen{
@@ -400,7 +414,7 @@ func (s *Screen) readFD(fd int) {
 		}
 	}
 	if len(s.preload) > 0 {
-		if !s.dispatch(parser.Push(s.preload)) {
+		if !s.dispatchReports(parser.PushReports(s.preload)) {
 			return
 		}
 		s.preload = nil
@@ -428,7 +442,7 @@ func (s *Screen) readFD(fd int) {
 
 		n, err := term.PollRead(fd, buf, wait)
 		if n > 0 {
-			if !s.dispatch(parser.Push(buf[:n])) {
+			if !s.dispatchReports(parser.PushReports(buf[:n])) {
 				return
 			}
 			if parser.Pending() {
@@ -453,18 +467,36 @@ func (s *Screen) readFD(fd int) {
 }
 
 func (s *Screen) flushPending(p *input.Parser, pendingAt *time.Time) bool {
-	keys := p.Flush()
+	ok := s.dispatchReports(p.FlushReports())
 	if p.Pending() {
 		*pendingAt = time.Now()
 	} else {
 		*pendingAt = time.Time{}
 	}
-	return s.dispatch(keys)
+	return ok
 }
 
-func (s *Screen) dispatch(keys []input.Key) bool {
-	for _, k := range keys {
-		if !s.emit(KeyEvent{Key: k}) {
+func (s *Screen) dispatchReports(rs []input.Report) bool {
+	for _, r := range rs {
+		var ev Event
+		switch r.Kind {
+		case input.ReportKey:
+			ev = KeyEvent{Key: r.Key}
+		case input.ReportMouse:
+			ev = MouseEvent{
+				X: r.Mouse.X, Y: r.Mouse.Y,
+				Button: MouseButton(r.Mouse.Button),
+				Action: MouseAction(r.Mouse.Action),
+				Mod:    r.Mouse.Mod,
+			}
+		case input.ReportPaste:
+			ev = PasteEvent{Text: r.Text}
+		case input.ReportFocus:
+			ev = FocusEvent{Focused: r.Focused}
+		default:
+			continue
+		}
+		if !s.emit(ev) {
 			return false
 		}
 	}

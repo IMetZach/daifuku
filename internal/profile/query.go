@@ -73,6 +73,7 @@ func ApplyReplies(p Profile, r Replies) Profile {
 			next.BracketedPaste = keep.BracketedPaste
 			next.Focus = keep.Focus
 			next.Mouse = keep.Mouse
+			next.Motion = keep.Motion
 			next.Smkx = keep.Smkx
 			if keep.Monochrome {
 				next.Colors = ColorNone

@@ -6,7 +6,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 **Phase 2, in progress.** Raw mode, the alternate screen, diff-based updates, keyboard and resize events, Unicode column width, and a curated terminal profile table are implemented. Profiles follow `docs/compat`: multiplexers win over the outer emulator, `NO_COLOR` forces monochrome, and identity queries give up after 80ms. The API is still young and may change.
 
-Colors follow the profile: 16, 256, or 24-bit, with semicolon or colon truecolor syntax and a downgrade when the terminal cannot show the requested depth. SGR mouse and a showcase are the next changes. Planes and layers are phase 3. See [docs/architecture.md](docs/architecture.md).
+Colors follow the profile: 16, 256, or 24-bit, with semicolon or colon truecolor syntax and a downgrade when the terminal cannot show the requested depth. SGR 1006 mouse is off until the application calls `WithMouse` (`MouseButtons` for press, release, and drag; `MouseAny` to add hover). Bracketed paste and focus events are delivered on the same channel. Planes and layers are phase 3. See [docs/architecture.md](docs/architecture.md).
 
 `CGO_ENABLED` stays `0`. The module does not import C.
 

@@ -187,6 +187,88 @@ func TestScreenKeys(t *testing.T) {
 	}
 }
 
+func TestMouseTrackingIsOptIn(t *testing.T) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	defer pw.Close()
+	var out bytes.Buffer
+	s, err := Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "1006") || strings.Contains(out.String(), "1002") {
+		t.Fatalf("default kitty session enabled mouse: %q", out.String())
+	}
+	s.Close()
+	if strings.Contains(out.String(), "1006") {
+		t.Fatalf("exit disabled mouse that was never enabled: %q", out.String())
+	}
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"), WithMouse(MouseButtons))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\x1b[?1002h\x1b[?1006h") {
+		t.Fatalf("button tracking missing: %q", out.String())
+	}
+	s.Close()
+	if !strings.Contains(out.String(), "\x1b[?1006l") {
+		t.Fatalf("mouse was not disabled on exit: %q", out.String())
+	}
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"), WithMouse(MouseAny))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\x1b[?1003h\x1b[?1006h") {
+		t.Fatalf("any-event tracking missing: %q", out.String())
+	}
+	s.Close()
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("linux"), WithMouse(MouseButtons))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "1006") {
+		t.Fatalf("linux enabled SGR mouse: %q", out.String())
+	}
+	s.Close()
+}
+
+func TestScreenMousePasteFocus(t *testing.T) {
+	s, _, pw := openTest(t, 20, 8)
+	if _, err := pw.Write([]byte("\x1b[<0;2;3M")); err != nil {
+		t.Fatal(err)
+	}
+	ev := readEvent(t, s)
+	me, ok := ev.(MouseEvent)
+	if !ok || me.Action != MousePress || me.X != 1 || me.Y != 2 || me.Button != ButtonLeft {
+		t.Fatalf("%#v", ev)
+	}
+	if _, err := pw.Write([]byte("\x1b[200~yo\x1b[201~")); err != nil {
+		t.Fatal(err)
+	}
+	ev = readEvent(t, s)
+	paste, ok := ev.(PasteEvent)
+	if !ok || paste.Text != "yo" {
+		t.Fatalf("%#v", ev)
+	}
+	if _, err := pw.Write([]byte("\x1b[I")); err != nil {
+		t.Fatal(err)
+	}
+	ev = readEvent(t, s)
+	focus, ok := ev.(FocusEvent)
+	if !ok || !focus.Focused {
+		t.Fatalf("%#v", ev)
+	}
+}
+
 func TestScreenLoneEscape(t *testing.T) {
 	s, _, pw := openTest(t, 10, 3)
 	if _, err := pw.Write([]byte{0x1b}); err != nil {

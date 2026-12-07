@@ -15,6 +15,8 @@ type config struct {
 	profile      string
 	queryTimeout time.Duration
 	querySet     bool
+	mouse        MouseTracking
+	mouseSet     bool
 }
 
 // Option configures Open.
@@ -48,6 +50,32 @@ func WithSize(width, height int) Option {
 		c.width = width
 		c.height = height
 		c.sizeSet = true
+	}
+}
+
+// MouseTracking selects pointer reporting on profiles that support SGR 1006.
+// Reporting is off until WithMouse is passed.
+type MouseTracking int
+
+const (
+	// MouseButtons is button-event tracking (1002): press, release, and drag.
+	MouseButtons MouseTracking = iota
+	// MouseAny adds motion with no button down (1003).
+	MouseAny
+	// MouseOff leaves reporting disabled. That is also the default when
+	// WithMouse is omitted.
+	MouseOff
+)
+
+// WithMouse enables SGR mouse reporting. Without it, Open does not change
+// mouse modes, so the terminal keeps text selection and copy-paste.
+// MouseButtons enables 1002 and 1006. MouseAny enables 1003 and 1006.
+// The Linux console and GNU screen do not support SGR mouse, so WithMouse
+// leaves them off.
+func WithMouse(mode MouseTracking) Option {
+	return func(c *config) {
+		c.mouse = mode
+		c.mouseSet = true
 	}
 }
 

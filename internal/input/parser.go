@@ -10,8 +10,11 @@ import (
 // arrived within a short timeout (the screen uses 50ms) so a lone ESC is
 // delivered as Escape instead of waiting forever for a CSI terminator.
 type Parser struct {
-	buf   []byte
-	extra []seqKey
+	buf     []byte
+	extra   []seqKey
+	inPaste bool
+	note    Report
+	hasNote bool
 }
 
 // seqKey is an optional terminfo key string matched before the built-in
@@ -41,7 +44,13 @@ func (p *Parser) Pending() bool {
 }
 
 // Push appends data and returns every key that is now complete.
+// Mouse, paste, and focus reports are discarded; use PushReports for those.
 func (p *Parser) Push(data []byte) []Key {
+	return keysOf(p.PushReports(data))
+}
+
+// PushReports appends data and returns keys, SGR mouse, paste, and focus.
+func (p *Parser) PushReports(data []byte) []Report {
 	if len(data) == 0 {
 		return nil
 	}
@@ -51,35 +60,66 @@ func (p *Parser) Push(data []byte) []Key {
 
 // Flush finishes whatever is buffered. A lone or incomplete ESC becomes
 // Escape and the leftover bytes are parsed as ordinary input. Incomplete
-// UTF-8 is dropped one byte at a time.
+// UTF-8 is dropped one byte at a time. An open bracketed paste is emitted
+// as-is so a missing terminator cannot stall the stream forever.
 func (p *Parser) Flush() []Key {
-	if len(p.buf) == 0 {
+	return keysOf(p.FlushReports())
+}
+
+// FlushReports is Flush including mouse, paste, and focus reports.
+func (p *Parser) FlushReports() []Report {
+	if len(p.buf) == 0 && !p.inPaste {
 		return nil
 	}
 	return p.drain(true)
 }
 
-func (p *Parser) drain(force bool) []Key {
+func keysOf(rs []Report) []Key {
 	var keys []Key
-	for len(p.buf) > 0 {
-		k, n, ready, emit := p.next(force)
-		if !ready || n <= 0 || n > len(p.buf) {
-			if force && len(p.buf) > 0 && (n <= 0 || !ready) {
-				// Force must make progress. Drop one byte rather than spin.
-				p.buf = p.buf[1:]
-				continue
-			}
-			return keys
-		}
-		p.buf = p.buf[n:]
-		if emit {
-			keys = append(keys, k)
+	for _, r := range rs {
+		if r.Kind == ReportKey {
+			keys = append(keys, r.Key)
 		}
 	}
 	return keys
 }
 
+func (p *Parser) drain(force bool) []Report {
+	var out []Report
+	for len(p.buf) > 0 || (force && p.inPaste) {
+		k, n, ready, emit := p.next(force)
+		if !ready || n < 0 || n > len(p.buf) {
+			if force && len(p.buf) > 0 && (n < 0 || !ready) {
+				p.buf = p.buf[1:]
+				continue
+			}
+			if force && p.inPaste && len(p.buf) == 0 {
+				out = append(out, Report{Kind: ReportPaste, Text: ""})
+				p.inPaste = false
+			}
+			return out
+		}
+		if n > 0 {
+			p.buf = p.buf[n:]
+		}
+		if emit {
+			out = append(out, Report{Kind: ReportKey, Key: k})
+		} else if p.hasNote {
+			out = append(out, p.note)
+			p.note = Report{}
+			p.hasNote = false
+		}
+		if n == 0 && !emit && !ready {
+			return out
+		}
+	}
+	return out
+}
+
 func (p *Parser) next(force bool) (k Key, n int, ready, emit bool) {
+	if p.inPaste {
+		return p.consumePaste(force)
+	}
 	if k, n, ready, emit, ok := p.matchExtra(force); ok {
 		return k, n, ready, emit
 	}
@@ -103,6 +143,59 @@ func (p *Parser) next(force bool) (k Key, n int, ready, emit bool) {
 	default:
 		return p.parseRune(force)
 	}
+}
+
+func (p *Parser) consumePaste(force bool) (Key, int, bool, bool) {
+	marker := []byte("\x1b[201~")
+	if i := indexBytes(p.buf, marker); i >= 0 {
+		p.note = Report{Kind: ReportPaste, Text: string(p.buf[:i])}
+		p.hasNote = true
+		p.inPaste = false
+		return Key{}, i + len(marker), true, false
+	}
+	if !force {
+		return Key{}, 0, false, false
+	}
+	p.note = Report{Kind: ReportPaste, Text: string(p.buf)}
+	p.hasNote = true
+	p.inPaste = false
+	n := len(p.buf)
+	if n == 0 {
+		n = 0
+	}
+	return Key{}, n, true, false
+}
+
+func indexBytes(buf, marker []byte) int {
+	if len(marker) == 0 || len(buf) < len(marker) {
+		return -1
+	}
+	for i := 0; i+len(marker) <= len(buf); i++ {
+		if string(buf[i:i+len(marker)]) == string(marker) {
+			return i
+		}
+	}
+	return -1
+}
+
+func decodeFocusOrPaste(body []byte, final byte) (startPaste bool, note Report, ok bool) {
+	nums, good := splitParams(body)
+	if !good {
+		return false, Report{}, false
+	}
+	if final == '~' && len(nums) > 0 && nums[0] == 200 {
+		return true, Report{}, true
+	}
+	if final == '~' && len(nums) > 0 && nums[0] == 201 {
+		return false, Report{Kind: ReportPaste, Text: ""}, true
+	}
+	if final == 'I' && len(nums) == 0 {
+		return false, Report{Kind: ReportFocus, Focused: true}, true
+	}
+	if final == 'O' && len(nums) == 0 {
+		return false, Report{Kind: ReportFocus, Focused: false}, true
+	}
+	return false, Report{}, false
 }
 
 func (p *Parser) matchExtra(force bool) (Key, int, bool, bool, bool) {
@@ -189,7 +282,24 @@ func (p *Parser) parseCSI(force bool) (Key, int, bool, bool) {
 	for i < len(p.buf) {
 		c := p.buf[i]
 		if c >= 0x40 && c <= 0x7e {
-			k, emit := decodeCSI(p.buf[2:i], c)
+			body := p.buf[2:i]
+			if len(body) > 0 && body[0] == '<' {
+				if m, ok := decodeSGRMouse(body, c); ok {
+					p.note = Report{Kind: ReportMouse, Mouse: m}
+					p.hasNote = true
+				}
+				return Key{}, i + 1, true, false
+			}
+			if startPaste, note, ok := decodeFocusOrPaste(body, c); ok {
+				if startPaste {
+					p.inPaste = true
+					return Key{}, i + 1, true, false
+				}
+				p.note = note
+				p.hasNote = true
+				return Key{}, i + 1, true, false
+			}
+			k, emit := decodeCSI(body, c)
 			return k, i + 1, true, emit
 		}
 		if i >= 48 {

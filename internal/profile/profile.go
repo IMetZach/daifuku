@@ -45,15 +45,22 @@ const (
 
 // Profile is one row of the capability table.
 type Profile struct {
-	Name             string
-	Colors           int
-	Direct           DirectSyntax
-	BCE              bool
-	AltScreen        bool
-	BracketedPaste   bool
-	Focus            bool
-	SyncOutput       bool
-	Mouse            MouseSupport
+	Name           string
+	Colors         int
+	Direct         DirectSyntax
+	BCE            bool
+	AltScreen      bool
+	BracketedPaste bool
+	Focus          bool
+	SyncOutput     bool
+	// SGRMouse is whether this terminal can speak SGR 1006. It does not
+	// enable tracking. Mouse stays MouseNone until the application calls
+	// WithMouse, so text selection is left to the terminal.
+	SGRMouse bool
+	Mouse    MouseSupport
+	// Motion selects any-event tracking (1003) instead of button-event (1002).
+	// It is set only when WithMouse(MouseAny) is used.
+	Motion           bool
 	QueriesOK        bool
 	Italics          bool
 	DoubleUnderline  bool
@@ -297,7 +304,7 @@ func baseModern(name string) Profile {
 		AltScreen:        true,
 		BracketedPaste:   true,
 		Focus:            true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        true,
 		Italics:          true,
 		DoubleUnderline:  true,
@@ -394,7 +401,7 @@ func tmuxBase() Profile {
 		AltScreen:        true,
 		BracketedPaste:   true,
 		Focus:            true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        false,
 		Italics:          true,
 		BrightBackground: true,
@@ -439,7 +446,7 @@ func appleTerminal() Profile {
 		BCE:              false,
 		AltScreen:        true,
 		BracketedPaste:   true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        false,
 		Italics:          true,
 		DoubleUnderline:  true,
@@ -509,7 +516,11 @@ func (p Profile) enableModes() string {
 		b.WriteString("\x1b[?1004h")
 	}
 	if p.Mouse == MouseSGR {
-		b.WriteString("\x1b[?1002h\x1b[?1006h")
+		if p.Motion {
+			b.WriteString("\x1b[?1003h\x1b[?1006h")
+		} else {
+			b.WriteString("\x1b[?1002h\x1b[?1006h")
+		}
 	}
 	return b.String()
 }
