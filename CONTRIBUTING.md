@@ -37,6 +37,21 @@ Cursor motion and SGR are part of the contract. `internal/cell/diff_test.go` and
 
 A new compositing rule needs a property, not only a fixture. The oracle must not call `Composite`.
 
+## Dependency licenses
+
+Every module in `go.mod`, direct and transitive, must use a permissive license that stays compatible with this project's MIT license. Allowed names are MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, MIT-0, 0BSD, Unlicense, and Zlib. GPL, LGPL, AGPL, MPL, and any other copyleft are rejected. A missing or unrecognized license fails the check too. The Go standard library is not a module and is not part of the list.
+
+CI uses [google/go-licenses](https://github.com/google/go-licenses) v1.6.0, which is Apache-2.0. It is installed with `go install` and is not a dependency of the library. Check locally with:
+
+```bash
+go install github.com/google/go-licenses@v1.6.0
+allowed=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MIT-0,0BSD,Unlicense,Zlib
+go-licenses check ./... --allowed_licenses=$allowed
+GOOS=windows go-licenses check ./... --allowed_licenses=$allowed
+```
+
+The Windows invocation covers packages that the Linux build does not import. `go-licenses csv .` prints the license it recognized for each package.
+
 ## Layout
 
 The public API is the module root. New features should land in `internal/` unless a program needs to name the type.
