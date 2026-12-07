@@ -65,6 +65,9 @@ type Screen struct {
 //   - a panic in the input or signal goroutine, which restores before the
 //     process crashes
 //
+// Mouse tracking is off. Pass WithMouse if the application wants SGR
+// reports; otherwise the terminal keeps text selection.
+//
 // Do not call os.Exit while a screen is open; it skips deferred Close.
 // Ctrl-C is delivered as a KeyEvent (raw mode disables ISIG) and also, if
 // a SIGINT arrives from outside the process, as a SignalEvent.
@@ -102,17 +105,15 @@ func Open(opts ...Option) (*Screen, error) {
 			prof = p
 		}
 	}
-	if cfg.mouseSet {
-		switch cfg.mouse {
-		case MouseOff:
-			prof.Mouse = profile.MouseNone
-			prof.Motion = false
-		case MouseAny:
-			if prof.Mouse == profile.MouseSGR {
-				prof.Motion = true
-			}
-		case MouseButtons:
-			prof.Motion = false
+	// Mouse tracking is opt-in. Profiles only record SGR support; text
+	// selection stays with the terminal until the application asks.
+	supported := prof.SGRMouse
+	prof.Mouse = profile.MouseNone
+	prof.Motion = false
+	if cfg.mouseSet && supported && cfg.mouse != MouseOff {
+		prof.Mouse = profile.MouseSGR
+		if cfg.mouse == MouseAny {
+			prof.Motion = true
 		}
 	}
 	s := &Screen{

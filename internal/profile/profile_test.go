@@ -82,17 +82,43 @@ func TestEnterExitGolden(t *testing.T) {
 		t.Fatalf("linux enter %q", linux.Enter())
 	}
 	k := kitty()
-	if !strings.Contains(k.Enter(), "\x1b[?1049h") || !strings.Contains(k.Enter(), "\x1b[?1002h\x1b[?1006h") || !strings.Contains(k.Enter(), "\x1b[?2004h") {
+	if !k.SGRMouse || k.Mouse != MouseNone {
+		t.Fatalf("kitty should support SGR mouse and leave it off: %+v", k)
+	}
+	if !strings.Contains(k.Enter(), "\x1b[?1049h") || strings.Contains(k.Enter(), "1006") || strings.Contains(k.Exit(), "1006") {
+		t.Fatalf("kitty enter/exit should not enable mouse: %q %q", k.Enter(), k.Exit())
+	}
+	if !strings.Contains(k.Enter(), "\x1b[?2004h") {
 		t.Fatalf("kitty enter %q", k.Enter())
 	}
-	if !strings.Contains(k.Exit(), "\x1b[?1006l") || !strings.Contains(k.Exit(), "\x1b[?1049l") {
-		t.Fatalf("kitty exit %q", k.Exit())
+	k.Mouse = MouseSGR
+	if !strings.Contains(k.Enter(), "\x1b[?1002h\x1b[?1006h") || !strings.Contains(k.Exit(), "\x1b[?1006l") {
+		t.Fatalf("enabled kitty mouse %q %q", k.Enter(), k.Exit())
 	}
 	if got := k.WrapSync("Hi"); got != "\x1b[?2026hHi\x1b[?2026l" {
 		t.Fatalf("sync %q", got)
 	}
 	if got := xterm().WrapSync("Hi"); got != "Hi" {
 		t.Fatalf("xterm should not sync: %q", got)
+	}
+}
+
+func TestMouseOffOnEveryProfile(t *testing.T) {
+	for _, name := range []string{
+		"kitty", "alacritty", "wezterm", "iterm2", "vte", "konsole", "foot",
+		"xterm", "xterm-direct", "windows-terminal", "tmux", "screen", "linux",
+		"apple-terminal", "mintty", "unknown", "headless",
+	} {
+		p, ok := Lookup(name)
+		if !ok {
+			t.Fatal(name)
+		}
+		if p.Mouse != MouseNone || p.Motion {
+			t.Fatalf("%s enables mouse by default: %+v", name, p)
+		}
+		if strings.Contains(p.Enter(), "1006") || strings.Contains(p.Enter(), "1002") || strings.Contains(p.Enter(), "1003") {
+			t.Fatalf("%s enter enables tracking: %q", name, p.Enter())
+		}
 	}
 }
 

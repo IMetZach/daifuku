@@ -169,7 +169,7 @@ A real backend, beside `internal/term` under a `windows` build tag, needs:
 
 ## Mouse, paste, and focus
 
-SGR 1006 is the only mouse encoding. The profile enables button-event tracking (`CSI ? 1002 h`) together with `CSI ? 1006 h`. `WithMouse(MouseAny)` uses 1003 instead. `WithMouse(MouseOff)` and the Linux console enable nothing. Modes 9, 1001, 1005, and 1015 are never turned on. Shutdown sends the matching `l` sequences, including 1003 and 1006, so the next process does not inherit reporting.
+SGR 1006 is the only mouse encoding, and it is opt-in. `Open` does not enable tracking on any profile, so the terminal keeps text selection and copy-paste until the application asks. `WithMouse(MouseButtons)` enables button-event tracking (`CSI ? 1002 h`) together with `CSI ? 1006 h`. `WithMouse(MouseAny)` uses 1003 instead. `WithMouse(MouseOff)` is the same as omitting the option. The Linux console and GNU screen have no SGR mouse, so `WithMouse` does not enable it there. Modes 9, 1001, 1005, and 1015 are never turned on. When tracking was enabled, shutdown sends the matching `l` sequences, including 1003 and 1006, so the next process does not inherit reporting.
 
 Reports are `MouseEvent`s: press, release (`m` rather than a shared release code), drag (button plus the 32-bit), motion with no button, and wheel (button values 64–67). Coordinates are zero-based cells. Shift, Alt, and Ctrl are the xterm bits 4, 8, and 16. Pixel encoding (1016) waits for a positive DECRQM and is not enabled in this phase.
 
@@ -202,7 +202,7 @@ The capability layer is a table this program owns, not a terminfo lookup.
 
 Direct-color syntax is per row: semicolon for Alacritty, VTE, mintty, and unknown; colon with an empty color-space field for xterm-direct, foot, WezTerm, Konsole, iTerm2, and Windows Terminal; kitty's form without the empty field. The Linux console does not advertise direct color, has no alternate screen, and does not get a bright background. Kitty has no `bce`. Screen 4 does not get italics.
 
-Enter and exit use `CSI 0 m` only. They do not emit SGR 10, SI, or `ESC ( B`. Mouse enable is 1002 plus 1006, never 9, 1001, 1005, or 1015. Synchronized output (2026) wraps a non-empty frame only for profiles the adoption table marks.
+Enter and exit use `CSI 0 m` only. They do not emit SGR 10, SI, or `ESC ( B`. Mouse reporting is off until `WithMouse`; terminals that support SGR then get 1002 plus 1006 (or 1003 for `MouseAny`), never 9, 1001, 1005, or 1015. Synchronized output (2026) wraps a non-empty frame only for profiles the adoption table marks.
 
 `internal/terminfo` optionally overlays key strings from the compiled description. It does not load `sgr0`.
 

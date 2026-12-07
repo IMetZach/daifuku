@@ -187,6 +187,60 @@ func TestScreenKeys(t *testing.T) {
 	}
 }
 
+func TestMouseTrackingIsOptIn(t *testing.T) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	defer pw.Close()
+	var out bytes.Buffer
+	s, err := Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "1006") || strings.Contains(out.String(), "1002") {
+		t.Fatalf("default kitty session enabled mouse: %q", out.String())
+	}
+	s.Close()
+	if strings.Contains(out.String(), "1006") {
+		t.Fatalf("exit disabled mouse that was never enabled: %q", out.String())
+	}
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"), WithMouse(MouseButtons))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\x1b[?1002h\x1b[?1006h") {
+		t.Fatalf("button tracking missing: %q", out.String())
+	}
+	s.Close()
+	if !strings.Contains(out.String(), "\x1b[?1006l") {
+		t.Fatalf("mouse was not disabled on exit: %q", out.String())
+	}
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("kitty"), WithMouse(MouseAny))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\x1b[?1003h\x1b[?1006h") {
+		t.Fatalf("any-event tracking missing: %q", out.String())
+	}
+	s.Close()
+
+	out.Reset()
+	s, err = Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("linux"), WithMouse(MouseButtons))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "1006") {
+		t.Fatalf("linux enabled SGR mouse: %q", out.String())
+	}
+	s.Close()
+}
+
 func TestScreenMousePasteFocus(t *testing.T) {
 	s, _, pw := openTest(t, 20, 8)
 	if _, err := pw.Write([]byte("\x1b[<0;2;3M")); err != nil {

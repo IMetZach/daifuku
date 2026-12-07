@@ -61,6 +61,7 @@ const (
 )
 
 // MouseEvent is an SGR 1006 report. X and Y are zero-based cells.
+// Open does not enable tracking; pass WithMouse or this event never arrives.
 type MouseEvent struct {
 	X, Y   int
 	Button MouseButton

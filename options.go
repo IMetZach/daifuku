@@ -54,6 +54,7 @@ func WithSize(width, height int) Option {
 }
 
 // MouseTracking selects pointer reporting on profiles that support SGR 1006.
+// Reporting is off until WithMouse is passed.
 type MouseTracking int
 
 const (
@@ -61,11 +62,16 @@ const (
 	MouseButtons MouseTracking = iota
 	// MouseAny adds motion with no button down (1003).
 	MouseAny
-	// MouseOff disables mouse reporting.
+	// MouseOff leaves reporting disabled. That is also the default when
+	// WithMouse is omitted.
 	MouseOff
 )
 
-// WithMouse overrides the profile's mouse mode. The Linux console stays off.
+// WithMouse enables SGR mouse reporting. Without it, Open does not change
+// mouse modes, so the terminal keeps text selection and copy-paste.
+// MouseButtons enables 1002 and 1006. MouseAny enables 1003 and 1006.
+// The Linux console and GNU screen do not support SGR mouse, so WithMouse
+// leaves them off.
 func WithMouse(mode MouseTracking) Option {
 	return func(c *config) {
 		c.mouse = mode

@@ -53,8 +53,13 @@ type Profile struct {
 	BracketedPaste bool
 	Focus          bool
 	SyncOutput     bool
-	Mouse          MouseSupport
+	// SGRMouse is whether this terminal can speak SGR 1006. It does not
+	// enable tracking. Mouse stays MouseNone until the application calls
+	// WithMouse, so text selection is left to the terminal.
+	SGRMouse bool
+	Mouse    MouseSupport
 	// Motion selects any-event tracking (1003) instead of button-event (1002).
+	// It is set only when WithMouse(MouseAny) is used.
 	Motion           bool
 	QueriesOK        bool
 	Italics          bool
@@ -299,7 +304,7 @@ func baseModern(name string) Profile {
 		AltScreen:        true,
 		BracketedPaste:   true,
 		Focus:            true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        true,
 		Italics:          true,
 		DoubleUnderline:  true,
@@ -396,7 +401,7 @@ func tmuxBase() Profile {
 		AltScreen:        true,
 		BracketedPaste:   true,
 		Focus:            true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        false,
 		Italics:          true,
 		BrightBackground: true,
@@ -441,7 +446,7 @@ func appleTerminal() Profile {
 		BCE:              false,
 		AltScreen:        true,
 		BracketedPaste:   true,
-		Mouse:            MouseSGR,
+		SGRMouse:         true,
 		QueriesOK:        false,
 		Italics:          true,
 		DoubleUnderline:  true,
