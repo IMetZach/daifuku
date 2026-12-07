@@ -147,25 +147,24 @@ Ctrl-C from the keyboard is a `KeyEvent`, because raw mode clears `ISIG`. The he
 
 Direct dependencies:
 
-- `golang.org/x/term` — `MakeRaw`, `Restore`, `IsTerminal`, `GetSize`. This is the maintained form of the old `syscall` terminal helpers.
+- `golang.org/x/term` — `MakeRaw`, `Restore`, `IsTerminal`, `GetSize` on Unix. This is the maintained form of the old `syscall` terminal helpers.
 - `golang.org/x/sys/unix` — `poll` and, on the test path, pty ioctls.
+- `golang.org/x/sys/windows` — console modes, code pages, and waits. A few calls that package does not wrap (ReadConsoleInput, the control handler) go through `NewLazySystemDLL`. No cgo.
 
-No other modules. Both are pure Go. Cgo stays off so a program that imports daifuku does not grow a C toolchain requirement.
+Cgo stays off so a program that imports daifuku does not grow a C toolchain requirement.
 
 ## Windows
 
-Not implemented. `Open` without `WithoutTTY` returns `ErrUnsupportedOS` on non-Unix systems. The headless path (pipes, the cell diff, the parser) is pure Go and compiles with `GOOS=windows`.
+`Open` on Windows 10 or newer uses the same `Screen` API. `internal/term` under the `windows` build tag saves the input and output console modes and both code pages, then:
 
-A real backend, beside `internal/term` under a `windows` build tag, needs:
+- Output: `ENABLE_VIRTUAL_TERMINAL_PROCESSING`, `ENABLE_PROCESSED_OUTPUT`, `ENABLE_WRAP_AT_EOL_OUTPUT`, and `DISABLE_NEWLINE_AUTO_RETURN` when the console accepts that last flag. `SetConsoleOutputCP(65001)` so the escape-sequence renderer writes UTF-8. The same DEC sequences (1049, SGR, CUP) are what Unix writes.
+- Input: drop `ENABLE_LINE_INPUT`, `ENABLE_ECHO_INPUT`, and `ENABLE_PROCESSED_INPUT`. Prefer `ENABLE_VIRTUAL_TERMINAL_INPUT` and read bytes with `ReadFile`, so the existing key, mouse, paste, and focus parser is unchanged. If the console refuses VT input, `ReadConsoleInput` records are translated into those same sequences. Mouse records are translated only after `WithMouse`; otherwise quick-edit stays on and selection stays with the console.
+- A typed Ctrl-C is a `KeyEvent`, matching raw mode on Unix. `SetConsoleCtrlHandler` restores the console on Ctrl-Break, close, logoff, and shutdown, and on `CTRL_C_EVENT` when a host still delivers it, then the screen emits `SignalEvent`. `Close` and a panic restore as well. Restore is idempotent.
+- Resize is not `SIGWINCH`. A goroutine polls `GetConsoleScreenBufferInfo` for the visible window (not the scrollback) and emits `ResizeEvent`. `WINDOW_BUFFER_SIZE_EVENT` is therefore covered without a second path into the parser.
 
-- `GetConsoleMode` / `SetConsoleMode` on the console input and output handles (`golang.org/x/sys/windows`).
-- Input: clear `ENABLE_LINE_INPUT` and `ENABLE_ECHO_INPUT`. Either set `ENABLE_VIRTUAL_TERMINAL_INPUT` and keep the byte parser, or read `INPUT_RECORD`s and translate them in this layer.
-- Output: set `ENABLE_VIRTUAL_TERMINAL_PROCESSING` and `DISABLE_NEWLINE_AUTO_RETURN`. Windows 10 1511 introduced VT processing; it is the practical baseline (Windows Terminal, recent conhost).
-- The same DEC/xterm sequences (1049, SGR, CUP) then work unchanged.
-- Resize is not `SIGWINCH`. Read `WINDOW_BUFFER_SIZE_EVENT`, or wait on the console handle. There is no POSIX signal to hook.
-- Console input is UTF-16. The Unix path sees UTF-8 bytes from a raw fd; the Windows path has to decode before the shared parser, or feed the parser UTF-8.
-- Restore the saved modes on exit, on panic, and on `CTRL_C_EVENT` / `CTRL_BREAK_EVENT`. Those are console control events, not POSIX signals.
-- ConPTY matters for hosts that embed a console. The first backend can target a real console handle and leave ConPTY to a later pass.
+If the stdout handle is a console and `ENABLE_VIRTUAL_TERMINAL_PROCESSING` cannot be turned on, `Open` returns `ErrNoVirtualTerminal`. That is a hard error rather than a cell-by-cell `WriteConsoleOutput` fallback: the renderer is the escape-sequence diff, and a legacy console would display those bytes as text. Windows 10 version 1511 (2016) is when VT processing shipped; the supported target is Windows 10 or newer, including Windows Terminal, conhost, and ConPTY hosts. Piped stdout is not a console, so its mode is left alone and the error is not raised.
+
+Windows Terminal (`WT_SESSION`) keeps the colon-empty direct-color row, no `bce`, synchronized output, and no focus events. A generic `TERM` such as `xterm-256color` on Windows, with no `WT_SESSION`, is the `conhost` row: the same color syntax, no `bce`, no synchronized output. ConPTY answers DA1 itself. The probe still sends DA1 inside the usual deadline, and `ApplyReplies` does not use that answer as an identity. Mintty (`TERM_PROGRAM`) and a specific `TERM` such as `xterm-kitty` still win.
 
 ## Mouse, paste, and focus
 
@@ -225,6 +224,5 @@ Queries (XTVERSION, XTGETTCAP for `TN` and `RGB`, DA2, DA3, DA1) run only when `
 
 - Kitty keyboard flags beyond the `CSI u` hook, and pixel mouse (1016) after a positive DECRQM.
 - Kitty's default-background RGB nudge. It needs the user's background color, which is not queried.
-- A Windows console backend, as described above.
 - Recorded probes under `docs/compat/probes/` and a pass that replaces matrix cells marked unverified.
 - Ambiguous East Asian width as a profile switch (xterm `cjkWidth`). The default remains 1.

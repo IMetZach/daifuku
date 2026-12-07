@@ -12,7 +12,9 @@ import (
 const DefaultQueryBudget = 80 * time.Millisecond
 
 // queryRequest is one write: XTVERSION, XTGETTCAP TN and RGB, DA2, DA3, DA1.
-// DA1 is only a "something answered" signal. None of these block past the budget.
+// DA1 is only a "something answered" signal. ConPTY answers it itself,
+// ahead of the outer terminal, so it is never used as an identity.
+// None of these block past the budget.
 const queryRequest = "\x1b[>0q" +
 	"\x1bP+q544e\x1b\\" +
 	"\x1bP+q524742\x1b\\" +

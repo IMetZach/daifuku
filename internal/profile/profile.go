@@ -7,7 +7,10 @@
 // alternate-screen mode, or the direct-color syntax chosen here.
 package profile
 
-import "strings"
+import (
+	"runtime"
+	"strings"
+)
 
 // Colors is how many colors the profile will emit. ColorDirect means 24-bit.
 const (
@@ -132,6 +135,8 @@ func Lookup(name string) (Profile, bool) {
 		return xterm(), true
 	case "windows-terminal", "ms-terminal":
 		return windowsTerminal(), true
+	case "conhost", "conpty":
+		return conhost(), true
 	case "tmux":
 		return tmuxBase(), true
 	case "screen":
@@ -168,6 +173,10 @@ func Headless() Profile {
 }
 
 func detectIdentity(env Environ) Profile {
+	return detectOn(env, runtime.GOOS)
+}
+
+func detectOn(env Environ, goos string) Profile {
 	term := env["TERM"]
 	if p, ok := Lookup(env["DAIFUKU_PROFILE"]); ok {
 		return adjustColorDepth(p, term)
@@ -194,9 +203,26 @@ func detectIdentity(env Environ) Profile {
 		return windowsTerminal()
 	}
 	if p, ok := fromTERM(term); ok {
+		// On Windows a generic xterm TERM is the console host or a ConPTY
+		// client, not xterm. Windows Terminal is selected by WT_SESSION above.
+		if goos == "windows" && genericConsoleTERM(term) {
+			return conhost()
+		}
 		return p
 	}
+	if goos == "windows" {
+		return conhost()
+	}
 	return unknown(term, env["COLORTERM"])
+}
+
+func genericConsoleTERM(term string) bool {
+	switch term {
+	case "", "dumb", "cygwin", "xterm", "xterm-256color", "xterm-direct":
+		return true
+	default:
+		return false
+	}
 }
 
 func fromTERM(term string) (Profile, bool) {
@@ -390,6 +416,31 @@ func windowsTerminal() Profile {
 	p.BCE = false // partial (ECH failed); write spaces
 	p.Focus = false
 	return p
+}
+
+// conhost is the Windows console host and ConPTY when WT_SESSION is absent.
+// ConPTY answers DA1 itself; ApplyReplies does not treat that as identity.
+// Direct color uses the same colon-empty form as Windows Terminal because
+// both speak the console's virtual-terminal parser. bce is unverified, so
+// the diff writes spaces. Synchronized output is not advertised.
+func conhost() Profile {
+	return Profile{
+		Name:             "conhost",
+		Colors:           ColorDirect,
+		Direct:           DirectColonEmpty,
+		BCE:              false,
+		AltScreen:        true,
+		BracketedPaste:   true,
+		Focus:            false,
+		SyncOutput:       false,
+		SGRMouse:         true,
+		QueriesOK:        true,
+		Italics:          true,
+		DoubleUnderline:  true,
+		UnderlineStyles:  true,
+		BrightBackground: true,
+		Smkx:             true,
+	}
 }
 
 func tmuxBase() Profile {

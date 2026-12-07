@@ -13,6 +13,14 @@ var (
 	ErrClosed = errors.New("daifuku: screen is closed")
 
 	// ErrUnsupportedOS is returned by Open on operating systems that do
-	// not have a terminal backend yet. Windows is the expected case.
+	// not have a terminal backend. Windows, Linux, and macOS have one.
 	ErrUnsupportedOS = errors.New("daifuku: terminal control is not implemented on this operating system")
+
+	// ErrNoVirtualTerminal is returned by Open when a Windows console
+	// cannot enable virtual-terminal processing. The renderer writes
+	// escape sequences, so a legacy console would show those bytes as
+	// text. Windows 10 version 1511 and later, Windows Terminal, and
+	// current conhost support the mode. Output that is not a console,
+	// such as a pipe, is left unchanged.
+	ErrNoVirtualTerminal = errors.New("daifuku: virtual terminal processing is not available")
 )

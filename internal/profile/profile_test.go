@@ -106,7 +106,7 @@ func TestEnterExitGolden(t *testing.T) {
 func TestMouseOffOnEveryProfile(t *testing.T) {
 	for _, name := range []string{
 		"kitty", "alacritty", "wezterm", "iterm2", "vte", "konsole", "foot",
-		"xterm", "xterm-direct", "windows-terminal", "tmux", "screen", "linux",
+		"xterm", "xterm-direct", "windows-terminal", "conhost", "tmux", "screen", "linux",
 		"apple-terminal", "mintty", "unknown", "headless",
 	} {
 		p, ok := Lookup(name)
@@ -118,6 +118,42 @@ func TestMouseOffOnEveryProfile(t *testing.T) {
 		}
 		if strings.Contains(p.Enter(), "1006") || strings.Contains(p.Enter(), "1002") || strings.Contains(p.Enter(), "1003") {
 			t.Fatalf("%s enter enables tracking: %q", name, p.Enter())
+		}
+	}
+}
+
+func TestWindowsConsoleIdentity(t *testing.T) {
+	wt := detectOn(Environ{"WT_SESSION": "1", "TERM": "xterm-256color"}, "windows")
+	if wt.Name != "windows-terminal" || wt.Direct != DirectColonEmpty || wt.BCE || wt.Focus || !wt.SyncOutput {
+		t.Fatalf("windows terminal %+v", wt)
+	}
+	ch := detectOn(Environ{"TERM": "xterm-256color"}, "windows")
+	if ch.Name != "conhost" || ch.Direct != DirectColonEmpty || ch.BCE || ch.SyncOutput || !ch.QueriesOK {
+		t.Fatalf("conhost %+v", ch)
+	}
+	if detectOn(Environ{"TERM": "xterm-256color"}, "linux").Name != "xterm" {
+		t.Fatal("linux should keep the xterm row")
+	}
+	if detectOn(Environ{"TERM": "xterm-kitty"}, "windows").Name != "kitty" {
+		t.Fatal("specific TERM still wins on windows")
+	}
+	if detectOn(Environ{"TERM_PROGRAM": "mintty", "TERM": "xterm"}, "windows").Name != "mintty" {
+		t.Fatal("mintty")
+	}
+	if detectOn(Environ{}, "windows").Name != "conhost" {
+		t.Fatal("bare windows env")
+	}
+}
+
+func TestConPTYDA1DoesNotRename(t *testing.T) {
+	for _, name := range []string{"windows-terminal", "conhost"} {
+		p, ok := Lookup(name)
+		if !ok {
+			t.Fatal(name)
+		}
+		next := ApplyReplies(p, Replies{DA1: true, XTVersion: "WezTerm 20240203"})
+		if next.Name != name {
+			t.Fatalf("%s renamed to %s", name, next.Name)
 		}
 	}
 }
