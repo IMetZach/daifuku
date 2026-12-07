@@ -6,7 +6,7 @@ Daifuku is a terminal UI library. One `Screen` owns the alternate screen, the in
 go get github.com/IMetZach/daifuku
 ```
 
-The module builds with `CGO_ENABLED=0`. Linux and macOS are the tested targets. Windows compiles the headless path and `Open` returns an error instead of touching the console.
+The module builds with `CGO_ENABLED=0`. Linux, macOS, and Windows 10 or newer are the tested targets. On Windows, `Open` enables virtual-terminal mode and UTF-8 output. A legacy console that cannot do that returns `ErrNoVirtualTerminal`. Windows Terminal is detected from `WT_SESSION`. A generic `TERM` becomes the conhost/ConPTY row only when stdin is a Windows console. Mouse tracking stays opt-in there too.
 
 ## Open and draw
 

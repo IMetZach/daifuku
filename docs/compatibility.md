@@ -40,10 +40,20 @@ Column width is Unicode 15.0.0 grapheme clusters. Ambiguous East Asian width is 
 
 A wide glyph is never split across a plane edge. If something covers part of it, the leftover column is a space.
 
+## Windows
+
+Windows 10 or newer uses the console host's virtual-terminal mode. `Open` saves console modes and code pages, enables `ENABLE_VIRTUAL_TERMINAL_PROCESSING` and `ENABLE_VIRTUAL_TERMINAL_INPUT`, turns off line input, echo, and processed input, and sets the input and output code pages to UTF-8 (65001). The same escape sequences as on Unix draw the screen, including the alternate screen. Restore runs on `Close`, on panic, and from `SetConsoleCtrlHandler` for Ctrl-Break, console close, logoff, and shutdown. A typed Ctrl-C is a key, because processed input is off. Ctrl-C delivered as a control event still restores the console.
+
+`WT_SESSION` selects the Windows Terminal row: direct color in the colon-empty form, no `bce`, synchronized output, no focus events. Without `WT_SESSION`, a generic `TERM` (`xterm-256color` and the other plain xterm names, or an empty `TERM`) selects `conhost`. That row uses the same color syntax and does not advertise `bce` or synchronized output. ConPTY answers DA1 itself; the probe may see that reply inside its deadline and does not treat it as the terminal's name. `TERM_PROGRAM=mintty` stays the mintty row.
+
+If virtual-terminal input is unavailable, key and mouse records are translated into the sequences the parser already accepts. Mouse records are translated only when the program passed `WithMouse`. Resize comes from polling the visible console window.
+
+`Open` returns `ErrNoVirtualTerminal` when the console output handle exists and refuses virtual-terminal processing. There is no second renderer for legacy consoles: the diff is escape sequences, and showing those bytes as text is worse than a clear error. Windows 10 version 1511 is when that processing shipped. Piped output is not a console, so it does not raise this error.
+
 ## Known limitations
 
-- One `Screen` per process. Signal handlers are process-wide.
-- No Windows console backend. `Open` returns `ErrUnsupportedOS`.
+- One `Screen` per process. Signal handlers and the console control handler are process-wide.
+- Consoles older than Windows 10 version 1511 cannot run the renderer (`ErrNoVirtualTerminal`).
 - No widget toolkit, line wrapping, or scrolling region.
 - Kitty keyboard flags, event types, and report-all-keys are not negotiated. The `CSI u` form is decoded when a terminal sends it.
 - No cursor-position probe, and no recorded emulator logs in this repository yet. The matrix in `docs/compat/` stays marked as literature until those probes exist.

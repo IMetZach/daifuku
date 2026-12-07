@@ -70,4 +70,4 @@ Every value on `Events` implements `Event`.
 
 ## What is not in the API
 
-There is no window-widget set, no text layout beyond one row, and no Windows console backend. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip.
+There is no window-widget set and no text layout beyond one row. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip. On Windows, `Open` returns `ErrNoVirtualTerminal` when the console cannot enable virtual-terminal processing.

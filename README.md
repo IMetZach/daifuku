@@ -15,7 +15,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Platforms
 
-Linux and macOS are the tested targets. Other Unix systems compile the same POSIX backend but are not in CI. Windows builds, and `Open` returns an error instead of touching the console. What a Windows backend needs is written up in the architecture doc.
+Linux, macOS, and Windows are the tested targets. Other Unix systems compile the same POSIX path but are not in CI. On Windows 10 or newer, `Open` enables virtual-terminal processing on conhost, Windows Terminal, and ConPTY. A console that cannot do that returns `ErrNoVirtualTerminal` instead of printing escape sequences as text. Details are in [docs/compatibility.md](docs/compatibility.md).
 
 ## Getting started
 

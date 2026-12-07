@@ -80,8 +80,9 @@ type Screen struct {
 // Ctrl-C is delivered as a KeyEvent (raw mode disables ISIG) and also, if
 // a SIGINT arrives from outside the process, as a SignalEvent.
 //
-// Linux and macOS are the tested targets. Other Unix systems use the same
-// POSIX path but are not in CI. Windows has no backend yet.
+// Linux, macOS, and Windows 10 or newer are the tested targets. Other Unix
+// systems use the same POSIX path but are not in CI. A Windows console
+// without virtual-terminal processing returns ErrNoVirtualTerminal.
 func Open(opts ...Option) (*Screen, error) {
 	cfg := config{
 		in:     os.Stdin,
@@ -141,12 +142,30 @@ func Open(opts ...Option) (*Screen, error) {
 		if !term.IsTerminal(fd) {
 			return nil, ErrNotATerminal
 		}
+		if runtime.GOOS == "windows" {
+			// A generic xterm TERM on a Windows console is ConPTY or
+			// conhost, not xterm. Windows Terminal was already selected
+			// from WT_SESSION. Keep the mouse choice made above.
+			next := profile.ForConsole(prof)
+			next.Mouse = prof.Mouse
+			next.Motion = prof.Motion
+			prof = next
+			s.prof = prof
+		}
 		st, err := term.MakeRaw(fd)
 		if err != nil {
+			if errors.Is(err, term.ErrNoVT) {
+				return nil, fmt.Errorf("%w", ErrNoVirtualTerminal)
+			}
 			return nil, fmt.Errorf("daifuku: raw mode: %w", err)
 		}
 		s.state = st
 		s.fd = fd
+		if prof.Mouse == profile.MouseSGR {
+			// Record-mode consoles need an explicit mouse flag. Virtual
+			// terminal input ignores it and uses the sequences Enter writes.
+			_ = term.EnableMouse(fd, true, prof.Motion)
+		}
 		if !cfg.sizeSet {
 			w, h, err := term.GetSize(fd)
 			if err != nil || w < 1 || h < 1 {

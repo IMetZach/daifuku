@@ -15,5 +15,9 @@
 // flattens that stack into one grid and still writes only the cells that
 // changed.
 //
+// Linux, macOS, and Windows 10 or newer are supported. A Windows console
+// enables virtual-terminal processing and reuses the same sequences. A
+// console that cannot do that makes Open return ErrNoVirtualTerminal.
+//
 // CGO_ENABLED must stay 0; the module does not import C.
 package daifuku

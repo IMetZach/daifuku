@@ -13,7 +13,7 @@ CGO_ENABLED=0 go vet ./...
 CGO_ENABLED=0 go build ./...
 ```
 
-`gofmt -l .` should print nothing. CI runs fmt, vet, tests, a cgo-disabled build on Linux and macOS, and a Windows cross-compile. The repository is SHA-256, so the checkout action must be v7 or newer.
+`gofmt -l .` should print nothing. CI runs fmt, vet, tests, and a cgo-disabled build on Linux, macOS, and Windows, plus a Windows cross-compile from Linux. The repository is SHA-256, so the checkout action must be v7 or newer. The Windows job uses bash so the fmt check is the same script. Console-mode tests allocate a console when the runner allows it and skip when `AllocConsole` fails. Record translation tests do not need a console and run everywhere.
 
 Tests for the cell diff, the compositor, and the input parser do not need a terminal. They write to a buffer or push bytes into the parser. Screen tests use `os.Pipe` with `WithoutTTY`. A separate pty test (`pty_unix_test.go`) checks raw mode, resize, panic restore, and SIGINT on Linux and macOS. It skips if `/dev/ptmx` cannot be opened.
 
