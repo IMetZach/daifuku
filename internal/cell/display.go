@@ -52,6 +52,35 @@ func (d *Display) Size() (width, height int) {
 	return d.front.w, d.front.h
 }
 
+// Present replaces the front buffer with cells. len(cells) must equal
+// width*height, in row-major order, and wide clusters must already be
+// intact. Flush still diffs this buffer against the last frame.
+func (d *Display) Present(cells []Cell) {
+	if d == nil || d.front == nil || len(cells) != len(d.front.cells) {
+		return
+	}
+	copy(d.front.cells, cells)
+}
+
+// Cursor reports the cursor position the diff believes is on screen.
+// known is false after a write in the last column, until an absolute move.
+func (d *Display) Cursor() (x, y int, known bool) {
+	if d == nil {
+		return 0, 0, false
+	}
+	return d.curX, d.curY, d.curKnown
+}
+
+// NoteCursor records a cursor move made outside the diff, so the next
+// Flush does not repeat a relative jump from the old position.
+func (d *Display) NoteCursor(x, y int) {
+	if d == nil {
+		return
+	}
+	d.curX, d.curY = x, y
+	d.curKnown = true
+}
+
 // Clear blanks the front buffer. The terminal changes on the next Flush.
 func (d *Display) Clear() {
 	d.front.clear()
@@ -99,12 +128,13 @@ func (d *Display) place(x, y int, cluster string, w int, st Style) {
 	}
 	r, _ := utf8.DecodeRuneInString(cluster)
 	d.front.set(x, y, Cell{
-		Cluster: cluster,
-		Rune:    r,
-		Attr:    st.Attr,
-		FG:      st.FG,
-		BG:      st.BG,
-		Width:   w,
+		Cluster:   cluster,
+		Rune:      r,
+		Attr:      st.Attr,
+		Underline: st.Underline,
+		FG:        st.FG,
+		BG:        st.BG,
+		Width:     w,
 	})
 	for i := 1; i < w; i++ {
 		d.front.set(x+i, y, Cell{Width: 0})

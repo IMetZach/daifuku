@@ -10,8 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IMetZach/daifuku/internal/caps"
 	"github.com/IMetZach/daifuku/internal/cell"
 	"github.com/IMetZach/daifuku/internal/input"
+	"github.com/IMetZach/daifuku/internal/plane"
 	"github.com/IMetZach/daifuku/internal/profile"
 	"github.com/IMetZach/daifuku/internal/term"
 	"github.com/IMetZach/daifuku/internal/terminfo"
@@ -42,6 +44,12 @@ type Screen struct {
 	entered     bool
 	closed      bool
 	engine      *cell.Display
+	root        *plane.Plane
+	std         *Plane
+	cursorX     int
+	cursorY     int
+	cursorOn    bool
+	cursorVis   bool
 	events      chan Event
 	quit        chan struct{}
 	sigs        chan os.Signal
@@ -178,6 +186,8 @@ func Open(opts ...Option) (*Screen, error) {
 	}
 	s.engine = cell.NewDisplay(cfg.width, cfg.height)
 	s.engine.SetRender(renderOf(s.prof))
+	s.root = plane.NewRoot(cfg.width, cfg.height)
+	s.std = &Plane{s: s, p: s.root}
 
 	s.wg.Add(1)
 	go s.readLoop()
@@ -215,33 +225,35 @@ func (s *Screen) Size() (width, height int) {
 	return s.engine.Size()
 }
 
-// Clear blanks the front buffer. The terminal updates on the next Flush.
+// Clear blanks the root plane. Planes created with NewPlane are left
+// alone. The terminal updates on the next Flush.
 func (s *Screen) Clear() {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.engine == nil {
+	if s.closed || s.root == nil {
 		return
 	}
-	s.engine.Clear()
+	s.root.Clear()
 }
 
-// SetCell sets the rune and style at x, y. Coordinates are zero-based and
-// the origin is the top left. Cells outside the grid are ignored, as are
-// zero-width scalars. A wide rune occupies more than one column; the extra
-// columns are continuation cells and must fit on the row.
+// SetCell sets the rune and style at x, y on the root plane. Coordinates
+// are zero-based and the origin is the top left. Cells outside the grid
+// are ignored, as are zero-width scalars. A wide rune occupies more than
+// one column; the extra columns are continuation cells and must fit on
+// the row.
 func (s *Screen) SetCell(x, y int, r rune, st Style) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.engine == nil {
+	if s.closed || s.root == nil {
 		return
 	}
-	s.engine.SetCell(x, y, r, st)
+	s.root.SetCell(x, y, r, st)
 }
 
 // SetString writes text on one row starting at x, y. It does not wrap.
@@ -254,32 +266,97 @@ func (s *Screen) SetString(x, y int, text string, st Style) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.engine == nil {
+	if s.closed || s.root == nil {
 		return
 	}
-	s.engine.SetString(x, y, text, st)
+	s.root.SetString(x, y, text, st)
 }
 
-// Flush writes the pending diff to the terminal. Unchanged cells are not
-// rewritten. After Close or a SignalEvent, Flush returns ErrClosed.
+// Flush composites every plane into the cell grid, then writes the pending
+// diff. Unchanged cells are not rewritten. After Close or a SignalEvent,
+// Flush returns ErrClosed.
+//
+// If SetCursor is active, the hardware cursor is shown and parked on that
+// cell after the diff. HideCursor reverses that. The default is hidden,
+// which is how Open left the terminal.
 func (s *Screen) Flush() error {
 	if s == nil {
 		return ErrClosed
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.engine == nil {
+	if s.closed || s.engine == nil || s.root == nil {
 		return ErrClosed
 	}
+	s.engine.Present(plane.Composite(s.root))
 	var buf bytes.Buffer
 	if err := s.engine.Flush(&buf); err != nil {
 		return err
 	}
+	s.parkCursor(&buf)
 	frame := s.prof.WrapSync(buf.String())
 	if frame == "" {
 		return nil
 	}
 	return writeAll(s.out, frame)
+}
+
+// SetCursor shows the hardware cursor and, on the next Flush, parks it at
+// x, y. Coordinates are clamped to the screen. Open hides the cursor;
+// nothing is shown until SetCursor.
+func (s *Screen) SetCursor(x, y int) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cursorX, s.cursorY = x, y
+	s.cursorOn = true
+}
+
+// HideCursor hides the hardware cursor on the next Flush. Drawing is
+// unchanged. This matches the state Open leaves the terminal in.
+func (s *Screen) HideCursor() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cursorOn = false
+}
+
+func (s *Screen) parkCursor(buf *bytes.Buffer) {
+	seq := caps.XTerm()
+	if !s.cursorOn {
+		if s.cursorVis {
+			buf.WriteString(seq.HideCursor)
+			s.cursorVis = false
+		}
+		return
+	}
+	w, h := s.engine.Size()
+	x, y := s.cursorX, s.cursorY
+	if x < 0 {
+		x = 0
+	}
+	if y < 0 {
+		y = 0
+	}
+	if x >= w {
+		x = w - 1
+	}
+	if y >= h {
+		y = h - 1
+	}
+	cx, cy, known := s.engine.Cursor()
+	if !known || cx != x || cy != y {
+		buf.WriteString(caps.CUP(y+1, x+1))
+		s.engine.NoteCursor(x, y)
+	}
+	if !s.cursorVis {
+		buf.WriteString(seq.ShowCursor)
+		s.cursorVis = true
+	}
 }
 
 func renderOf(p profile.Profile) cell.Render {
@@ -382,6 +459,9 @@ func (s *Screen) applyResize(width, height int) {
 		return
 	}
 	changed := s.engine.Resize(width, height)
+	if s.root != nil {
+		s.root.Resize(width, height)
+	}
 	s.mu.Unlock()
 	if changed {
 		s.emit(ResizeEvent{Width: width, Height: height})

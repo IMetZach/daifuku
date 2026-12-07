@@ -3,7 +3,7 @@ package daifuku
 import "os"
 
 // Event is a value delivered on Screen.Events. Concrete types are KeyEvent,
-// ResizeEvent, and SignalEvent.
+// ResizeEvent, SignalEvent, MouseEvent, PasteEvent, and FocusEvent.
 type Event interface {
 	daifukuEvent()
 }
@@ -39,10 +39,16 @@ func (SignalEvent) daifukuEvent() {}
 type MouseAction int
 
 const (
+	// MousePress is a button going down.
 	MousePress MouseAction = iota
+	// MouseRelease is a button going up. The button is known because SGR
+	// uses a different final byte for release.
 	MouseRelease
+	// MouseDrag is motion with a button held.
 	MouseDrag
+	// MouseMove is motion with no button. It arrives only for MouseAny.
 	MouseMove
+	// MouseWheel is a scroll notch. The button distinguishes the direction.
 	MouseWheel
 )
 
@@ -50,13 +56,21 @@ const (
 type MouseButton int
 
 const (
+	// ButtonLeft is the primary button.
 	ButtonLeft MouseButton = iota
+	// ButtonMiddle is the middle button.
 	ButtonMiddle
+	// ButtonRight is the secondary button.
 	ButtonRight
+	// ButtonNone is used for MouseMove, which has no button.
 	ButtonNone
+	// ButtonWheelUp is a scroll away from the user.
 	ButtonWheelUp
+	// ButtonWheelDown is a scroll toward the user.
 	ButtonWheelDown
+	// ButtonWheelLeft is a horizontal scroll to the left.
 	ButtonWheelLeft
+	// ButtonWheelRight is a horizontal scroll to the right.
 	ButtonWheelRight
 )
 
