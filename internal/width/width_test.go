@@ -37,7 +37,7 @@ func TestKnownWidths(t *testing.T) {
 	for _, tc := range cases {
 		gs := Graphemes(tc.s)
 		if len(gs) != tc.n {
-			t.Fatalf("%q clusters %d (%q), want %d", tc.s, len(gs), gs, tc.n)
+			t.Fatalf("%q clusters %d (%#v), want %d", tc.s, len(gs), gs, tc.n)
 		}
 		if got := String(tc.s); got != tc.cols {
 			t.Fatalf("%q width %d, want %d", tc.s, got, tc.cols)

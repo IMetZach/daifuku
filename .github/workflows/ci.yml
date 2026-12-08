@@ -50,7 +50,7 @@ jobs:
         run: |
           # A patch on the go line, or a toolchain line, makes
           # GOTOOLCHAIN=local fail on an older Go ("go.mod requires
-          # go >= 1.22.2"). The default auto mode then downloads a
+          # go >= 1.27.4"). The default auto mode then downloads a
           # toolchain, which breaks offline distro builds. Major.minor
           # stays portable and still picks up patch fixes.
           status=0
