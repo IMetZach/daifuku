@@ -52,6 +52,14 @@ GOOS=windows go-licenses check ./... --allowed_licenses=$allowed
 
 The Windows invocation covers packages that the Linux build does not import. `go-licenses csv .` prints the license it recognized for each package.
 
+## Go version in go.mod
+
+The `go` line in every `go.mod` (this module, nested modules, and examples) is a major.minor version, for example `go 1.22`. Do not write a patch (`go 1.22.2`). Do not add a `toolchain` line.
+
+A patch, or a `toolchain` line that names a newer release, makes `GOTOOLCHAIN=local` fail on an older Go (`go.mod requires go >= 1.22.2`). The default `GOTOOLCHAIN=auto` then downloads a toolchain. Offline distro builds (sbuild, OBS, Koji) cannot do that. A major.minor line stays portable and still uses patch fixes from the Go that is already installed.
+
+CI builds and tests with `GOTOOLCHAIN=local`, and rejects a patch `go` line or a `toolchain` line.
+
 ## Layout
 
 The public API is the module root. New features should land in `internal/` unless a program needs to name the type.
