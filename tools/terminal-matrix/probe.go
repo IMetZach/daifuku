@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/IMetZach/daifuku"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -134,35 +133,6 @@ func writeWidth(path string, rows []widthRow) error {
 	}
 	b = append(b, '\n')
 	return os.WriteFile(path, b, 0o644)
-}
-
-func readBudget(fd int, budget time.Duration) []byte {
-	var buf []byte
-	tmp := make([]byte, 256)
-	deadline := time.Now().Add(budget)
-	for {
-		remain := time.Until(deadline)
-		if remain <= 0 {
-			break
-		}
-		ms := int(remain.Milliseconds())
-		if ms < 1 {
-			ms = 1
-		}
-		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-		n, err := unix.Poll(fds, ms)
-		if n <= 0 || err != nil {
-			break
-		}
-		nread, rerr := unix.Read(fd, tmp)
-		if nread > 0 {
-			buf = append(buf, tmp[:nread]...)
-		}
-		if nread == 0 || rerr != nil {
-			break
-		}
-	}
-	return buf
 }
 
 func readCPR(in *os.File, budget time.Duration) (string, int, error) {
