@@ -1,0 +1,146 @@
+package widgets
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/IMetZach/daifuku"
+)
+
+func sampleSelector() SelectorOptions {
+	return SelectorOptions{
+		Title:      "Fruit",
+		Secondary:  "pick one",
+		Footer:     "arrows move",
+		MaxDisplay: 3,
+		Items: []SelectorItem{
+			{Option: "Apple", Desc: "red"},
+			{Option: "Berry", Desc: "blue"},
+			{Option: "Cherry", Desc: "tart"},
+			{Option: "Date", Desc: "sweet"},
+			{Option: "Elder", Desc: "dark"},
+		},
+	}
+}
+
+func TestSelectorKeyboardAndBuffer(t *testing.T) {
+	scr, p, out := openWidgets(t, 32, 12, false)
+	s, err := NewSelector(p, sampleSelector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Draw()
+	flushContains(t, scr, out, "Fruit")
+	text := planeText(p)
+	if !strings.Contains(text, "Apple") || !strings.Contains(text, "pick one") || !strings.Contains(text, "arrows move") {
+		t.Fatalf("frame %q", text)
+	}
+	if !strings.Contains(text, "red") {
+		t.Fatalf("desc %q", text)
+	}
+	got, ok := s.Selected()
+	if !ok || got.Option != "Apple" {
+		t.Fatalf("selected %+v", got)
+	}
+	s.Next()
+	if got, _ = s.Selected(); got.Option != "Berry" {
+		t.Fatalf("next %s", got.Option)
+	}
+	s.Offer(keyCode(daifuku.KeyPgDown))
+	if got, _ = s.Selected(); got.Option != "Elder" {
+		t.Fatalf("page %s", got.Option)
+	}
+	s.Offer(keyCode(daifuku.KeyHome))
+	if got, _ = s.Selected(); got.Option != "Apple" {
+		t.Fatalf("home %s", got.Option)
+	}
+	s.Offer(keyCode(daifuku.KeyEnd))
+	s.Draw()
+	flushContains(t, scr, out, "Elder")
+	if strings.Contains(planeText(p), "Apple") {
+		t.Fatalf("scrolled list still shows Apple\n%s", planeText(p))
+	}
+	if s.Offer(keyRune('x', 0)) {
+		t.Fatal("letter consumed")
+	}
+	if !s.Delete("Date") {
+		t.Fatal("delete")
+	}
+	s.Add(SelectorItem{Option: "Fig"})
+	s.Offer(keyCode(daifuku.KeyEnd))
+	if got, _ = s.Selected(); got.Option != "Fig" {
+		t.Fatalf("fig %s", got.Option)
+	}
+}
+
+func TestSelectorEmpty(t *testing.T) {
+	_, p, _ := openWidgets(t, 20, 8, false)
+	s, err := NewSelector(p, SelectorOptions{Title: "None"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Next(); ok {
+		t.Fatal("empty next")
+	}
+	if !s.Offer(keyCode(daifuku.KeyDown)) {
+		t.Fatal("down should still be consumed")
+	}
+	s.Draw()
+	if !strings.Contains(planeText(p), "None") {
+		t.Fatal(planeText(p))
+	}
+	if _, err := NewSelector(nil, SelectorOptions{}); err != ErrNilPlane {
+		t.Fatal(err)
+	}
+}
+
+func TestSelectorMouse(t *testing.T) {
+	_, p, _ := openWidgets(t, 24, 10, true)
+	s, err := NewSelector(p, sampleSelector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Draw()
+	// Inner items start under the border and the secondary line.
+	if !s.Offer(mouseAt(2, 3, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("click")
+	}
+	got, _ := s.Selected()
+	if got.Option != "Berry" {
+		t.Fatalf("click selected %s", got.Option)
+	}
+	if !s.Offer(mouseAt(2, 3, daifuku.ButtonWheelDown, daifuku.MouseWheel)) {
+		t.Fatal("wheel")
+	}
+	if got, _ = s.Selected(); got.Option != "Cherry" {
+		t.Fatalf("wheel %s", got.Option)
+	}
+	// Drive to the end so the up arrow is drawn, then click it.
+	s.Offer(keyCode(daifuku.KeyEnd))
+	s.Draw()
+	if !strings.Contains(planeText(p), "▲") {
+		t.Fatalf("missing up arrow\n%s", planeText(p))
+	}
+	itemY, _, _, _ := s.metrics()
+	if !s.Offer(mouseAt(23, itemY, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("up arrow")
+	}
+	if got, _ = s.Selected(); got.Option != "Date" {
+		t.Fatalf("arrow %s", got.Option)
+	}
+}
+
+func TestSelectorIgnoresMouseWhenDisabled(t *testing.T) {
+	_, p, _ := openWidgets(t, 24, 10, false)
+	s, err := NewSelector(p, sampleSelector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Draw()
+	if s.Offer(mouseAt(2, 3, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("mouse handled while tracking is off")
+	}
+	if got, _ := s.Selected(); got.Option != "Apple" {
+		t.Fatalf("selection changed to %s", got.Option)
+	}
+}

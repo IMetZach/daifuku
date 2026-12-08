@@ -61,3 +61,27 @@ func TestExportedDocs(t *testing.T) {
 		t.Fatalf("exported identifiers without docs: %s", strings.Join(missing, ", "))
 	}
 }
+
+// TestCoreDoesNotImportWidgets keeps the widget set beside the core, the
+// way ncurses keeps libmenu off libcurses. A direct import would make every
+// program link the widgets.
+func TestCoreDoesNotImportWidgets(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(info os.FileInfo) bool {
+		return !strings.HasSuffix(info.Name(), "_test.go")
+	}, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := pkgs["daifuku"]
+	if pkg == nil {
+		t.Fatal("package daifuku not parsed")
+	}
+	for name, f := range pkg.Files {
+		for _, imp := range f.Imports {
+			if strings.Contains(imp.Path.Value, "daifuku/widgets") {
+				t.Fatalf("%s imports %s", name, imp.Path.Value)
+			}
+		}
+	}
+}

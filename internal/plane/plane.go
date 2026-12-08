@@ -15,6 +15,18 @@ const (
 	kindHole
 )
 
+// CellKind is the provenance of one column: the base, a drawn glyph, or a hole.
+type CellKind uint8
+
+const (
+	// CellBase is an undrawn column. Its style is the plane base.
+	CellBase CellKind = iota
+	// CellDrawn was written by SetCell or SetString, including a wide glyph's continuation.
+	CellDrawn
+	// CellHole was punched out by Erase and stays transparent.
+	CellHole
+)
+
 type pcell struct {
 	c    cell.Cell
 	kind uint8
@@ -462,6 +474,31 @@ func (p *Plane) degrade(x, y int, c cell.Cell) {
 			continue
 		}
 		break
+	}
+}
+
+// At reports the cell at local x, y. ok is false when p is nil, closed,
+// or the coordinate is outside the plane. A base column carries the base
+// style and width 1. A hole is width 1 with an empty cluster. A continuation
+// has width 0.
+func (p *Plane) At(x, y int) (cell.Cell, CellKind, bool) {
+	if p == nil || p.closed || x < 0 || y < 0 || x >= p.w || y >= p.h {
+		return cell.Cell{}, CellBase, false
+	}
+	pc := p.cells[y*p.w+x]
+	switch pc.kind {
+	case kindDrawn:
+		return pc.c, CellDrawn, true
+	case kindHole:
+		return cell.Cell{Width: 1}, CellHole, true
+	default:
+		return cell.Cell{
+			Width:     1,
+			Attr:      p.base.Attr,
+			Underline: p.base.Underline,
+			FG:        p.base.FG,
+			BG:        p.base.BG,
+		}, CellBase, true
 	}
 }
 

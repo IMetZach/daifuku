@@ -1,0 +1,64 @@
+# Widgets
+
+Widgets live in `github.com/IMetZach/daifuku/widgets`. The core module does not import that package. A test parses the core and fails the build if it ever does.
+
+This is the same split ncurses uses. libcurses is the screen, and libpanel, libmenu, and libform are companion libraries a program links only when it wants them. notcurses does the same thing: the widgets in notcurses(3) are built on ncplane, and notcurses-core can be linked without them. Daifuku's planes are that core. The widget set is the companion.
+
+Each widget draws into a plane the caller owns and takes one event at a time through `Offer`. The caller calls `Flush`. Nothing here reaches into `internal/`.
+
+## The set
+
+notcurses(3) lists these widgets. All of them are implemented. The behavior (keys, one open menu section, a reel that spins the focused tablet into view, a tree you can fold and search) follows that documentation. The code is original Go. notcurses is Apache-2.0 and was not copied.
+
+| Widget | notcurses | What it does |
+| --- | --- | --- |
+| `Menu` | ncmenu | Bar of sections. Down or a click unrolls one. Arrows move. Shortcuts and a click choose an item. Enter is left for the application. |
+| `Selector` | ncselector | One choice from a list, with a title, a secondary line, a footer, and scroll arrows. |
+| `MultiSelector` | ncmultiselector | The same list with checkboxes. Space toggles. `MaxSelected` caps how many can be checked. |
+| `Reel` | ncreel | Tablets stacked on the plane. Up and Down spin. `Circular` wraps. |
+| `Tree` | nctree | Outline. Right expands or steps in. Left collapses or steps out. `/` searches. `n` and `N` walk matches. |
+| `Tabbed` | nctabbed | Header row and one content plane. Draw keeps the selected header on screen. |
+| `Progbar` | ncprogbar | A fraction from 0 to 1, horizontal or vertical, from either end. Partial cells use block glyphs. |
+| `Plot`, `IntPlot` | ncdplot, ncuplot | Float and int64 samples. `BlitterEighth`, `BlitterHalf`, `BlitterQuad`, and `BlitterBraille`. Bars, or a line where the blitter can place a mark that is not stuck to the bottom of the cell. |
+| `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. |
+| `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process's combined stdout and stderr, into the plane. `os/exec` and `os.File` cover Unix and Windows, so there is no build tag. |
+
+`go run ./examples/widgets` shows all ten. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`.
+
+## Keyboard and mouse
+
+Every widget handles keyboard input in `Offer`.
+
+Mouse handling is opt-in, because tracking is opt-in on `Open`. `Offer` ignores `MouseEvent` unless `Screen.Info().MouseEnabled` is true. A program that did not call `WithMouse` never produces those events; a test that synthesizes one without enabling tracking does not change the widget.
+
+`Offer` does not draw. Call `Draw`, then `Flush`.
+
+## What was left out
+
+These are documented next to the widgets and are not widgets:
+
+- **ncvisual** (`notcurses_visual(3)`). Images and video. Daifuku has no Sixel or Kitty graphics protocol, and notcurses does not list visuals in the widget section.
+- **notcurses_fade(3)**. A transition between frames, not a widget.
+- **ncdirect** (`notcurses_direct(3)`). Direct-mode output for programs that are not full-screen. Daifuku's `Screen` is the rendered mode.
+- **nctablet**. A row of an ncreel. `Tablet` is part of `Reel`, not a second package.
+
+Plot pixel blitters (Sixel, Kitty, and the sextant 3×2 set) are not implemented. Eighths, halves, quadrants, and braille are the text blitters. Eighths cannot draw a dot with empty space under it, so a line plot on that blitter is drawn as bars.
+
+## A menu on a plane
+
+```go
+plane := scr.NewPlane(0, 0, w, h)
+menu, err := widgets.NewMenu(plane, widgets.MenuOptions{
+    Sections: []widgets.MenuSection{{
+        Label: "File",
+        Items: []widgets.MenuItem{{Label: "Quit"}},
+    }},
+})
+if err != nil {
+    return err
+}
+menu.Draw()
+scr.Flush()
+```
+
+The menu plane should be tall enough for the open section. `Draw` clears it back to its base, so a passthrough plane leaves the rest of the screen alone.

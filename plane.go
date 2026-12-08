@@ -313,6 +313,49 @@ func (p *Plane) Erase(x, y int) {
 	}
 }
 
+// CellView is one column of a plane, in that plane's local coordinates.
+//
+// Text is empty for a wide-glyph continuation, an undrawn base column, and
+// a hole. Width is 0 only for a continuation; every other column reports a
+// positive width so a walker can step. Drawn is true for columns written by
+// SetCell or SetString. Hole is true for Erase. An undrawn column reports
+// the base style.
+type CellView struct {
+	Text  string
+	Rune  rune
+	Style Style
+	Width int
+	Drawn bool
+	Hole  bool
+}
+
+// Cell reports the column at local x, y. ok is false when p is nil or the
+// coordinate is outside the plane. The root and every child can be read
+// this way, including a screen opened with WithoutTTY, so tests can check
+// a widget without parsing a Flush diff.
+func (p *Plane) Cell(x, y int) (CellView, bool) {
+	if p == nil || p.s == nil {
+		return CellView{}, false
+	}
+	p.s.mu.Lock()
+	defer p.s.mu.Unlock()
+	if p.p == nil {
+		return CellView{}, false
+	}
+	c, kind, ok := p.p.At(x, y)
+	if !ok {
+		return CellView{}, false
+	}
+	return CellView{
+		Text:  c.Cluster,
+		Rune:  c.Rune,
+		Style: Style{Attr: c.Attr, Underline: c.Underline, FG: c.FG, BG: c.BG},
+		Width: c.Width,
+		Drawn: kind == plane.CellDrawn,
+		Hole:  kind == plane.CellHole,
+	}, true
+}
+
 // Close removes the plane and its children from the stack. The root ignores
 // Close; close the Screen instead. Close is safe to call more than once.
 func (p *Plane) Close() {

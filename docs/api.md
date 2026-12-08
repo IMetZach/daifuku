@@ -4,6 +4,8 @@ The public API is the module root, `github.com/IMetZach/daifuku`. Godoc on each 
 
 Programs should not import `internal/`.
 
+Widgets are not part of this package. They live in [`github.com/IMetZach/daifuku/widgets`](widgets.md), which the core does not import. That split is the same one ncurses uses for libpanel, libmenu, and libform, and the same one notcurses uses between notcurses-core and its widgets. The list, the keyboard and mouse rules, and what was left out are in [Widgets](widgets.md).
+
 ## Screen
 
 `Open(opts ...Option) (*Screen, error)` takes the terminal. Useful options:
@@ -48,6 +50,7 @@ Programs should not import `internal/`.
 | `Fill`, `Clear`, `Erase` | Cover with a style, return to the base, or punch a transparent hole. |
 | `SetCell`, `SetString` | Draw in local coordinates. |
 | `Parent`, `Close` | The clip parent, and removing a plane and its children. |
+| `Cell` | Read one local column back as a `CellView` (text, style, width, drawn, hole). |
 
 `Flush` flattens the stack, then diffs. Wide graphemes that would be torn by a higher plane or a clip edge are repaired before any bytes are written.
 
@@ -70,4 +73,4 @@ Every value on `Events` implements `Event`.
 
 ## What is not in the API
 
-There is no window-widget set and no text layout beyond one row. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip. On Windows, `Open` returns `ErrNoVirtualTerminal` when the console cannot enable virtual-terminal processing.
+There is no text layout in the core beyond one row. Multi-line editing is `widgets.Reader`. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip. On Windows, `Open` returns `ErrNoVirtualTerminal` when the console cannot enable virtual-terminal processing.
