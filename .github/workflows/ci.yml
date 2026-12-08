@@ -44,6 +44,30 @@ jobs:
             printf '%s\n' "$files"
             exit 1
           fi
+      - name: Build and test with local toolchain
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          # A patch on the go line, or a toolchain line, makes
+          # GOTOOLCHAIN=local fail on an older Go ("go.mod requires
+          # go >= 1.22.2"). The default auto mode then downloads a
+          # toolchain, which breaks offline distro builds. Major.minor
+          # stays portable and still picks up patch fixes.
+          status=0
+          while IFS= read -r mod; do
+            line=$(awk '$1=="go" {print $2; exit}' "$mod" | tr -d '\r')
+            if ! printf '%s\n' "$line" | grep -Eq '^[0-9]+\.[0-9]+$'; then
+              echo "$mod: go directive must be major.minor only, found: ${line:-<missing>}" >&2
+              status=1
+            fi
+            if grep -Eq '^toolchain[[:space:]]' "$mod"; then
+              echo "$mod: remove the toolchain line; it forces a toolchain download" >&2
+              status=1
+            fi
+          done < <(find . -name go.mod -print)
+          test "$status" -eq 0
+          go test ./...
+          go build ./...
       - name: Vet
         run: go vet ./...
       - name: Test
