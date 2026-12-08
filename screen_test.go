@@ -241,6 +241,75 @@ func TestMouseTrackingIsOptIn(t *testing.T) {
 	s.Close()
 }
 
+func TestScreenProfileDoesNotEnablePaste(t *testing.T) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	defer pw.Close()
+	var out bytes.Buffer
+	s, err := Open(WithInput(pr), WithOutput(&out), WithSize(20, 5), WithoutTTY(), WithProfile("screen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if s.Info().BracketedPaste || s.Info().GraphemeClustering {
+		t.Fatalf("info %+v", s.Info())
+	}
+	if strings.Contains(out.String(), "2004") {
+		t.Fatalf("screen enter claimed paste: %q", out.String())
+	}
+	const family = "👨‍👩‍👧"
+	if got := s.StringWidth(family); got != 6 {
+		t.Fatalf("screen width %d, want 6", got)
+	}
+}
+
+func TestGraphemeClusteringOption(t *testing.T) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	defer pw.Close()
+	const family = "👨‍👩‍👧"
+	s, err := Open(WithInput(pr), WithOutput(io.Discard), WithSize(12, 2), WithoutTTY(), WithProfile("wezterm"), WithGraphemeClustering(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Info().GraphemeClustering || s.StringWidth(family) != 6 {
+		t.Fatalf("override off: info %v width %d", s.Info().GraphemeClustering, s.StringWidth(family))
+	}
+	s.SetString(0, 0, family, Style{})
+	s.SetString(6, 0, "Z", Style{})
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	on, err := Open(WithInput(pr), WithOutput(io.Discard), WithSize(8, 2), WithoutTTY(), WithProfile("xterm"), WithGraphemeClustering(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer on.Close()
+	if !on.Info().GraphemeClustering || on.StringWidth(family) != 2 {
+		t.Fatalf("override on: info %v width %d", on.Info().GraphemeClustering, on.StringWidth(family))
+	}
+	if got := DetectClustering([]string{"TERM=xterm-kitty"}, "", []byte("\x1b[?2027;1$y")); !got {
+		t.Fatal("kitty query should enable clustering")
+	}
+	if got := DetectClustering([]string{"TERM=wezterm", "TERM_PROGRAM=WezTerm"}, "", nil); !got {
+		t.Fatal("wezterm default")
+	}
+	if got := DetectClustering([]string{"TERM=screen"}, "", []byte("\x1b[?2027;1$y")); got {
+		t.Fatal("screen is not queried")
+	}
+	if Columns(family, false) != 6 || Columns(family, true) != 2 {
+		t.Fatalf("columns %d %d", Columns(family, false), Columns(family, true))
+	}
+}
+
 func TestScreenMousePasteFocus(t *testing.T) {
 	s, _, pw := openTest(t, 20, 8)
 	if _, err := pw.Write([]byte("\x1b[<0;2;3M")); err != nil {

@@ -29,7 +29,7 @@ Programs should not import `internal/`.
 
 ## Drawing
 
-`SetCell`, `SetString`, and `Clear` target the root plane. `StringWidth` is the column count `SetString` uses (Unicode 15.0.0, ambiguous width 1).
+`SetCell`, `SetString`, and `Clear` target the root plane. `Screen.StringWidth` is the column count `SetString` uses on that screen (Unicode 15.0.0, ambiguous width 1, grapheme clusters or per code point according to the profile). Package `StringWidth` is the clustered count. `Columns` takes the mode explicitly. `WithGraphemeClustering` overrides the profile.
 
 `Style` is the zero value for "terminal default". Chain `WithAttr`, `WithFG`, `WithBG`, and `WithUnderline`. Attributes are `Bold`, `Dim`, `Italic`, `Underline`, `Blink`, `Reverse`, and `Strike`. Underline variants are `UnderlineSingle`, `UnderlineDouble`, `UnderlineCurly`, `UnderlineDotted`, and `UnderlineDashed`. The profile may downgrade a variant to a single underline.
 

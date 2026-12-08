@@ -203,9 +203,14 @@ func Open(opts ...Option) (*Screen, error) {
 			}
 		}
 	}
+	if cfg.graphemeSet {
+		s.prof.GraphemeClustering = cfg.grapheme
+	}
 	s.engine = cell.NewDisplay(cfg.width, cfg.height)
 	s.engine.SetRender(renderOf(s.prof))
+	s.engine.SetGraphemeClustering(s.prof.GraphemeClustering)
 	s.root = plane.NewRoot(cfg.width, cfg.height)
+	s.root.SetGraphemeClustering(s.prof.GraphemeClustering)
 	s.std = &Plane{s: s, p: s.root}
 
 	s.wg.Add(1)
@@ -276,9 +281,9 @@ func (s *Screen) SetCell(x, y int, r rune, st Style) {
 }
 
 // SetString writes text on one row starting at x, y. It does not wrap.
-// Text is measured in grapheme clusters (combining marks, emoji, ZWJ
-// sequences). Clusters past the right edge are clipped, and zero-width
-// clusters are skipped.
+// Measurement follows the screen's grapheme-clustering mode: clusters when
+// it is on, each code point when it is off. Runs past the right edge are
+// clipped, and zero-width runs are skipped.
 func (s *Screen) SetString(x, y int, text string, st Style) {
 	if s == nil {
 		return

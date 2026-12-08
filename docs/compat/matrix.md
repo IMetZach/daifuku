@@ -230,7 +230,7 @@ Notes:
 | foot | yes | unverified | yes | yes | yes | unverified |
 | Windows Terminal | yes | no | partial | partial | yes | unverified |
 | tmux | yes | unverified | yes | yes | partial | unverified |
-| GNU screen | yes | unverified | yes | unverified | unverified | unverified |
+| GNU screen | yes | unverified | no | unverified | unverified | unverified |
 | Linux console | no | no | no | no | no | no |
 | Apple Terminal | partial | partial | yes | unverified | unverified | unverified |
 
@@ -294,8 +294,13 @@ Notes:
   synchronized updates when the outer terminal’s `sync` / `Sync` feature is
   set. Inner mode 2026 was not verified.
 - **GNU screen** `screen-base` uses `xterm+alt1049` and `bracketed+paste`.
-  Focus and 2026 and the kitty keyboard are unverified. Screen’s own SGR
-  and mouse limitations are in `quirks.md`.
+  The terminfo fragment is why this cell used to say `yes`. A live run of
+  GNU screen 4.09.01 accepted `CSI ? 2004 h` and still pasted plain text
+  (`readbuf` / `paste .`, the same path as Ctrl-A `]`), with no `CSI 200 ~`
+  brackets. The library therefore does not enable the mode on the screen
+  profile and does not report a `PasteEvent` there. Focus and 2026 and the
+  kitty keyboard are unverified. Screen’s own SGR and mouse limitations
+  are in `quirks.md`.
 - **Linux console** default `linux` entry has no alternate screen, no
   bracketed paste, and no focus capability. `linux-alt1049` exists and is
   not what `TERM=linux` selects. The maintainer’s 2026-11-28 note says the
@@ -343,7 +348,7 @@ said “UTF-8: yes.”
 | --- | --- | --- |
 | VT100 ACS in UTF-8 | ncurses treats the Linux console as always broken (`TERM` contains `linux`, and `U8#1`). Screen breaks ACS when its `TERMCAP` contains `hhII00` and the ACS capabilities use SI/SO. | Whether current kitty, foot, WezTerm, and VTE still need ACS at all. Their descriptions still include `smacs=\E(0` / `rmacs=\E(B` or `acsc`. |
 | `wcwidth` versus the emulator | Kitty’s text-sizing spec says its width algorithm deliberately differs from glibc `wcwidth`, and that Unicode changes widths between versions. notcurses lists U+00AD as width 0 in some terminals and width 1 in others. | A measured width for any specific code point on the thirteen terminals. |
-| Emoji / VS16 / ZWJ | notcurses recommends iTerm2’s “Unicode 9+ widths” and “variation selector 16 makes emoji fullwidth” settings. xterm exposes `emojiWidth` as a read-only mode (1022). | Default emoji width on Alacritty, foot, Konsole, VTE, Windows Terminal, and Apple Terminal in 2026. |
+| Emoji / VS16 / ZWJ | notcurses recommends iTerm2’s “Unicode 9+ widths” and “variation selector 16 makes emoji fullwidth” settings. xterm exposes `emojiWidth` as a read-only mode (1022). daifuku does not assume one width: WezTerm, foot, and tmux cluster a ZWJ family to 2 columns; screen, xterm, kitty, alacritty, and conhost sum code points (the same family is 6) unless DECRQM for mode 2027 says the mode is set. | Default emoji width on Konsole, VTE, Windows Terminal, and Apple Terminal in 2026. |
 | Ambiguous East Asian width | xterm’s `cjkWidth` resource is reflected by read-only mode 1021. Applications cannot turn it on with DECSET. | Defaults for the other emulators. |
 | Wide-character overwrite | tcell writes two spaces and two backspaces before a wide rune because some terminals leave the previous second cell on screen. The comment does not name the terminals. | Which of the thirteen still show that ghost. |
 

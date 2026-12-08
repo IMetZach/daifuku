@@ -36,6 +36,25 @@ func TestStackPassthroughAndMove(t *testing.T) {
 	}
 }
 
+func TestCodePointFamilyOccupiesSixColumns(t *testing.T) {
+	root := NewRoot(8, 1)
+	root.SetGraphemeClustering(false)
+	const family = "👨‍👩‍👧"
+	root.SetString(0, 0, family, cell.Style{})
+	got := Composite(root)
+	if got[0].Width != 2 || got[2].Width != 2 || got[4].Width != 2 {
+		t.Fatalf("widths %d %d %d", got[0].Width, got[2].Width, got[4].Width)
+	}
+	if got[0].Cluster+got[2].Cluster+got[4].Cluster != family {
+		t.Fatalf("clusters %q %q %q", got[0].Cluster, got[2].Cluster, got[4].Cluster)
+	}
+	root.SetString(6, 0, "Z", cell.Style{})
+	got = Composite(root)
+	if got[6].Rune != 'Z' || got[6].Width != 1 {
+		t.Fatalf("follow %#v", got[6])
+	}
+}
+
 func TestWideStraddleBecomesSpace(t *testing.T) {
 	root := NewRoot(4, 1)
 	root.SetString(0, 0, "あab", cell.Style{}.WithBG(cell.Indexed(2)))

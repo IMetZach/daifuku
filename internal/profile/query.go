@@ -11,16 +11,19 @@ import (
 // that does not answer is not waited on past this.
 const DefaultQueryBudget = 80 * time.Millisecond
 
-// queryRequest is one write: XTVERSION, XTGETTCAP TN and RGB, DA2, DA3, DA1.
-// DA1 is only a "something answered" signal. ConPTY answers it itself,
-// ahead of the outer terminal, so it is never used as an identity.
-// None of these block past the budget.
+// queryRequest is one write: XTVERSION, XTGETTCAP TN and RGB, DA2, DA3,
+// DA1, and DECRQM for mode 2027 (grapheme-cluster processing). DA1 is only
+// a "something answered" signal. ConPTY answers it itself, ahead of the
+// outer terminal, so it is never used as an identity. None of these block
+// past the budget. Mode 2027 is upgrade-only: a set reply turns clustering
+// on, and silence or reset leaves the profile default.
 const queryRequest = "\x1b[>0q" +
 	"\x1bP+q544e\x1b\\" +
 	"\x1bP+q524742\x1b\\" +
 	"\x1b[>c" +
 	"\x1b[=c" +
-	"\x1b[c"
+	"\x1b[c" +
+	"\x1b[?2027$p"
 
 // Replies is what a probe managed to parse before the deadline.
 type Replies struct {
@@ -28,6 +31,10 @@ type Replies struct {
 	RGB       bool
 	DA2       string
 	DA1       bool
+	// GraphemeSet is true when DECRPM says mode 2027 is set (1) or
+	// permanently set (3). Reset, permanently reset, and "not recognized"
+	// leave this false so the profile default stands.
+	GraphemeSet bool
 }
 
 // Probe writes the query set and reads until budget elapses. Bytes that are
@@ -67,7 +74,8 @@ func ApplyReplies(p Profile, r Replies) Profile {
 		return p
 	}
 	// Modes already written at startup stay as they were. A reply may
-	// change identity, color depth, and synchronized output only.
+	// change identity and color depth. Mode 2027 can only turn grapheme
+	// clustering on.
 	keep := p
 	if name, ok := nameFromVersion(r.XTVersion); ok && (p.Name == "unknown" || p.Name == "xterm") {
 		if next, found := Lookup(name); found {
@@ -91,7 +99,23 @@ func ApplyReplies(p Profile, r Replies) Profile {
 			p.Direct = DirectColonEmpty
 		}
 	}
+	// After any identity swap, so an xterm default of false is not copied
+	// onto a terminal that clusters, and a positive reply can still enable
+	// a row whose default is off.
+	if r.GraphemeSet {
+		p.GraphemeClustering = true
+	}
 	return p
+}
+
+// Resolve applies any positive replies in buf. An empty buffer leaves p
+// unchanged. Multiplexers ignore the buffer, the same as ApplyReplies.
+func Resolve(p Profile, buf []byte) Profile {
+	if len(buf) == 0 {
+		return p
+	}
+	r, _ := parseReplies(buf)
+	return ApplyReplies(p, r)
 }
 
 func nameFromVersion(v string) (string, bool) {
@@ -139,6 +163,10 @@ func parseReplies(buf []byte) (Replies, []byte) {
 			r.DA2 = payload
 		case "da1":
 			r.DA1 = true
+		case "decrpm":
+			if graphemeModeSet(payload) {
+				r.GraphemeSet = true
+			}
 		}
 	}
 	return r, rest
@@ -183,6 +211,12 @@ func consumeReply(buf []byte) (n int, ok bool, kind, payload string) {
 				return i + 1, true, "da1", body
 			case final == 'c' && strings.HasPrefix(body, "="):
 				return i + 1, true, "drop", ""
+			case final == 'p' && body == "?2027$":
+				// Echo of the DECRQM query. Drop it so a later DECRPM is
+				// still parsed.
+				return i + 1, true, "drop", ""
+			case final == 'y' && strings.HasPrefix(body, "?") && strings.HasSuffix(body, "$"):
+				return i + 1, true, "decrpm", body
 			default:
 				return 0, false, "", ""
 			}
@@ -190,6 +224,18 @@ func consumeReply(buf []byte) (n int, ok bool, kind, payload string) {
 		i++
 	}
 	return 0, false, "", ""
+}
+
+// graphemeModeSet reports whether a DECRPM body says mode 2027 is on.
+// body is the CSI parameter bytes, including the intermediate '$',
+// for example "?2027;1$". Pm 1 is set and Pm 3 is permanently set.
+func graphemeModeSet(body string) bool {
+	inner := strings.TrimSuffix(strings.TrimPrefix(body, "?"), "$")
+	mode, pm, ok := strings.Cut(inner, ";")
+	if !ok || mode != "2027" {
+		return false
+	}
+	return pm == "1" || pm == "3"
 }
 
 func indexST(buf []byte) int {

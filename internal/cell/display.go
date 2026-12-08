@@ -25,6 +25,9 @@ type Display struct {
 	pen         Style
 	penKnown    bool
 	invalidate  bool
+	// graphemes selects Unicode grapheme clusters in SetString. NewDisplay
+	// starts with this on. Off measures each code point.
+	graphemes bool
 }
 
 // NewDisplay returns a display of the given size in cells. Non-positive
@@ -38,13 +41,24 @@ func NewDisplay(w, h int) *Display {
 		h = 1
 	}
 	return &Display{
-		front:    newBuffer(w, h),
-		back:     newBuffer(w, h),
-		seq:      caps.XTerm(),
-		render:   defaultRender(),
-		curKnown: true,
-		penKnown: true,
+		front:     newBuffer(w, h),
+		back:      newBuffer(w, h),
+		seq:       caps.XTerm(),
+		render:    defaultRender(),
+		curKnown:  true,
+		penKnown:  true,
+		graphemes: true,
 	}
+}
+
+// SetGraphemeClustering selects how SetString measures text. True keeps
+// each grapheme cluster on one cell. False measures each code point, which
+// matches a terminal that does not cluster ZWJ sequences.
+func (d *Display) SetGraphemeClustering(on bool) {
+	if d == nil {
+		return
+	}
+	d.graphemes = on
 }
 
 // Size returns the grid width and height.
@@ -97,15 +111,17 @@ func (d *Display) SetCell(x, y int, r rune, st Style) {
 	d.place(x, y, string(r), width.Rune(r), st)
 }
 
-// SetString writes text at x, y in a single row. It does not wrap. Text is
-// split into grapheme clusters, so combining marks, variation selectors, and
-// ZWJ sequences stay on one cell. Clusters that would pass the right edge
-// are clipped. An out-of-range row is ignored.
+// SetString writes text at x, y in a single row. It does not wrap. With
+// grapheme clustering, combining marks, variation selectors, and ZWJ
+// sequences stay on one cell. Without it, each code point is measured on
+// its own and a zero-width scalar stays attached to the previous cell.
+// Text that would pass the right edge is clipped. An out-of-range row is
+// ignored.
 func (d *Display) SetString(x, y int, text string, st Style) {
 	if y < 0 || y >= d.front.h {
 		return
 	}
-	for _, g := range width.Graphemes(text) {
+	for _, g := range width.Segments(text, d.graphemes) {
 		if g.Width < 1 {
 			continue
 		}
