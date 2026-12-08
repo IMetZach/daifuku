@@ -8,6 +8,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 - [Getting started](docs/getting-started.md)
 - [API overview](docs/api.md) (godoc is the detailed reference)
+- [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess)
 - [Compatibility](docs/compatibility.md)
 - [Architecture](docs/architecture.md)
 
@@ -29,6 +30,12 @@ go run ./examples/demo
 `hello` draws a title, shows the terminal size, updates it on resize, echoes keys, and quits on `q`, `Q`, or Ctrl-C.
 
 `demo` is the tour: a mochi, stacked planes you can move, mouse painting, a Unicode table, and a side panel with the detected profile and a live event log. It calls `WithMouse(MouseButtons)`. `Open` alone does not enable mouse tracking.
+
+`widgets` tours the companion widget set: menu, selectors, reel, tree, tabs, progress bar, plots, reader, and a subprocess plane. `[` and `]` change pages.
+
+```bash
+go run ./examples/widgets
+```
 
 Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`.
 
@@ -74,11 +81,12 @@ Coordinates are zero-based, origin at the top left. `Flush` writes only the cell
 
 ## Layout
 
-The public API is this module root: `Open`, `Screen`, styles, keys, and events. Terminal control, capability sequences, the cell engine, input parsing, and Unicode width live in `internal/`.
+The public API is this module root: `Open`, `Screen`, styles, keys, and events. Widgets are a separate package, the way ncurses ships libmenu, libform, and libpanel beside libcurses and the way notcurses keeps its widgets off notcurses-core. The rationale and the list are in [docs/widgets.md](docs/widgets.md). Terminal control, capability sequences, the cell engine, input parsing, and Unicode width live in `internal/`.
 
 | Package | Role |
 | --- | --- |
 | `daifuku` | Screen, planes, events, styles, keys |
+| `widgets` | Menu, selectors, reel, tree, tabs, progress bar, plots, reader, file and subprocess planes. The core does not import this package. |
 | `internal/term` | Raw mode, window size, timed reads |
 | `internal/caps` | xterm/DEC sequences; the seam for terminfo later |
 | `internal/cell` | Cell grid and diff |
