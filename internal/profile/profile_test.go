@@ -166,6 +166,31 @@ func TestConPTYDA1DoesNotRename(t *testing.T) {
 	}
 }
 
+func TestGraphemeClusteringDefaults(t *testing.T) {
+	on := []string{"wezterm", "foot", "tmux", "headless"}
+	off := []string{
+		"screen", "xterm", "xterm-direct", "kitty", "alacritty", "conhost",
+		"iterm2", "vte", "konsole", "windows-terminal", "apple-terminal",
+		"mintty", "linux", "unknown",
+	}
+	for _, name := range on {
+		p, ok := Lookup(name)
+		if !ok || !p.GraphemeClustering {
+			t.Fatalf("%s clustering %+v ok=%v", name, p.GraphemeClustering, ok)
+		}
+	}
+	for _, name := range off {
+		p, ok := Lookup(name)
+		if !ok || p.GraphemeClustering {
+			t.Fatalf("%s should not cluster by default (%v)", name, ok)
+		}
+	}
+	scr, ok := Lookup("screen")
+	if !ok || scr.BracketedPaste || strings.Contains(scr.Enter(), "2004") || strings.Contains(scr.Exit(), "2004") {
+		t.Fatalf("screen paste %+v enter %q exit %q", scr.BracketedPaste, scr.Enter(), scr.Exit())
+	}
+}
+
 func TestKittyHasNoBCE(t *testing.T) {
 	if kitty().BCE {
 		t.Fatal("kitty bce")

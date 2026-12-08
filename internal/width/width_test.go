@@ -45,6 +45,38 @@ func TestKnownWidths(t *testing.T) {
 	}
 }
 
+func TestCodePointWidthSplitsZWJFamily(t *testing.T) {
+	const family = "👨‍👩‍👧"
+	if got := Measure(family, true); got != 2 {
+		t.Fatalf("clustered family width %d, want 2", got)
+	}
+	if got := Measure(family, false); got != 6 {
+		t.Fatalf("code-point family width %d, want 6", got)
+	}
+	segs := Segments(family, false)
+	if len(segs) != 3 {
+		t.Fatalf("code-point segments %d (%#v), want 3", len(segs), segs)
+	}
+	sum := 0
+	joined := ""
+	for _, g := range segs {
+		sum += g.Width
+		joined += g.Text
+	}
+	if sum != 6 || joined != family {
+		t.Fatalf("sum %d joined %q", sum, joined)
+	}
+	if got := Measure("e\u0301", false); got != 1 {
+		t.Fatalf("combining code-point width %d, want 1", got)
+	}
+	if got := Measure("❤️", false); got != 1 {
+		t.Fatalf("VS16 code-point width %d, want 1", got)
+	}
+	if got := Measure("❤️", true); got != 2 {
+		t.Fatalf("VS16 clustered width %d, want 2", got)
+	}
+}
+
 func TestWidthSumsMatchStringWidth(t *testing.T) {
 	f := func(s string) bool {
 		if !utf8.ValidString(s) {

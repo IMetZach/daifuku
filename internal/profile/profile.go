@@ -72,6 +72,12 @@ type Profile struct {
 	Smkx          bool
 	// Monochrome is set when NO_COLOR is present. Other fields stay.
 	Monochrome bool
+	// GraphemeClustering is whether a ZWJ sequence or variation selector
+	// occupies one cell. When false, width is the sum of each code point,
+	// which is where a terminal that does not cluster leaves the cursor.
+	// A mode-2027 reply of set or permanently set turns this on. Silence
+	// and reset leave the profile default.
+	GraphemeClustering bool
 }
 
 // Environ is the process environment as key/value pairs.
@@ -157,15 +163,16 @@ func Lookup(name string) (Profile, bool) {
 // and exit sequences: alternate screen, no mouse, no paste, no queries.
 func Headless() Profile {
 	return Profile{
-		Name:             "headless",
-		Colors:           ColorDirect,
-		Direct:           DirectSemicolon,
-		BCE:              true,
-		AltScreen:        true,
-		Italics:          true,
-		DoubleUnderline:  true,
-		UnderlineStyles:  true,
-		BrightBackground: true,
+		Name:               "headless",
+		Colors:             ColorDirect,
+		Direct:             DirectSemicolon,
+		BCE:                true,
+		AltScreen:          true,
+		Italics:            true,
+		DoubleUnderline:    true,
+		UnderlineStyles:    true,
+		BrightBackground:   true,
+		GraphemeClustering: true,
 	}
 }
 
@@ -355,6 +362,7 @@ func wezterm() Profile {
 	p := baseModern("wezterm")
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = true
+	p.GraphemeClustering = true
 	return p
 }
 
@@ -385,6 +393,7 @@ func foot() Profile {
 	p := baseModern("foot")
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = true
+	p.GraphemeClustering = true
 	return p
 }
 
@@ -440,18 +449,19 @@ func conhost() Profile {
 
 func tmuxBase() Profile {
 	return Profile{
-		Name:             "tmux",
-		Colors:           Color8,
-		Direct:           DirectColonEmpty,
-		BCE:              false,
-		AltScreen:        true,
-		BracketedPaste:   true,
-		Focus:            true,
-		SGRMouse:         true,
-		QueriesOK:        false,
-		Italics:          true,
-		BrightBackground: true,
-		Smkx:             true,
+		Name:               "tmux",
+		Colors:             Color8,
+		Direct:             DirectColonEmpty,
+		BCE:                false,
+		AltScreen:          true,
+		BracketedPaste:     true,
+		Focus:              true,
+		SGRMouse:           true,
+		QueriesOK:          false,
+		Italics:            true,
+		BrightBackground:   true,
+		Smkx:               true,
+		GraphemeClustering: true,
 	}
 }
 
@@ -461,7 +471,7 @@ func screenBase() Profile {
 		Colors:           Color8,
 		BCE:              false,
 		AltScreen:        true,
-		BracketedPaste:   true,
+		BracketedPaste:   false, // screen 4.09 accepts 2004 and still pastes raw text
 		Mouse:            MouseNone,
 		QueriesOK:        false,
 		Italics:          false, // screen 4 maps SGR 3 to standout

@@ -38,6 +38,9 @@ type Plane struct {
 	pass     bool
 	closed   bool
 	isRoot   bool
+	// graphemes lives on the root. Children read it from there so the
+	// stack uses one width mode.
+	graphemes bool
 }
 
 // NewRoot returns an opaque blank plane of the given size. Non-positive
@@ -51,12 +54,13 @@ func NewRoot(w, h int) *Plane {
 	}
 	n := 0
 	p := &Plane{
-		w:       w,
-		h:       h,
-		isRoot:  true,
-		pass:    false,
-		nextSeq: &n,
-		cells:   make([]pcell, w*h),
+		w:         w,
+		h:         h,
+		isRoot:    true,
+		pass:      false,
+		nextSeq:   &n,
+		cells:     make([]pcell, w*h),
+		graphemes: true,
 	}
 	p.root = p
 	return p
@@ -273,13 +277,27 @@ func (p *Plane) SetCell(x, y int, r rune, st cell.Style) {
 	p.place(x, y, string(r), w, st)
 }
 
-// SetString draws text on one row. It does not wrap. Grapheme clusters that
-// would pass the right edge are clipped, and a wide cluster is kept whole.
+// SetGraphemeClustering selects how SetString measures text for this
+// stack. True keeps each grapheme cluster on one cell. False measures
+// each code point. The flag is stored on the root.
+func (p *Plane) SetGraphemeClustering(on bool) {
+	if p == nil || p.root == nil {
+		return
+	}
+	p.root.graphemes = on
+}
+
+// SetString draws text on one row. It does not wrap. Runs that would pass
+// the right edge are clipped, and a wide run is kept whole.
 func (p *Plane) SetString(x, y int, text string, st cell.Style) {
 	if p == nil || p.closed || y < 0 || y >= p.h {
 		return
 	}
-	for _, g := range width.Graphemes(text) {
+	on := true
+	if p.root != nil {
+		on = p.root.graphemes
+	}
+	for _, g := range width.Segments(text, on) {
 		if g.Width < 1 {
 			continue
 		}

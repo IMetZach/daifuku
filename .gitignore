@@ -3,6 +3,7 @@
 #
 # Binaries for programs and plugins
 *.exe
+tools/terminal-matrix/probe
 *.exe~
 *.dll
 *.so

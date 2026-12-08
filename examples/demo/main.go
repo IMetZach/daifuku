@@ -101,7 +101,7 @@ func (a *app) handle(ev daifuku.Event) (bool, error) {
 		a.onMouse(ev)
 	case daifuku.PasteEvent:
 		text := ev.Text
-		if daifuku.StringWidth(text) > 24 {
+		if a.scr.StringWidth(text) > 24 {
 			text = text[:24]
 		}
 		a.note("paste " + text)
@@ -292,7 +292,7 @@ func (a *app) drawChrome(w, h int) {
 				st = st.WithAttr(daifuku.Reverse)
 			}
 			a.scr.SetString(x, 1, name, st)
-			x += daifuku.StringWidth(name) + 2
+			x += a.scr.StringWidth(name) + 2
 			if x >= w {
 				break
 			}
@@ -438,7 +438,7 @@ func (a *app) drawUnicode(x, y int) {
 		"e\u0301",
 	}
 	for i, s := range samples {
-		line := fmt.Sprintf("%s  width %d", s, daifuku.StringWidth(s))
+		line := fmt.Sprintf("%s  width %d", s, a.scr.StringWidth(s))
 		a.scr.SetString(x, y+i, line, daifuku.Style{})
 	}
 }

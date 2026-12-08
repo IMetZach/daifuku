@@ -4,8 +4,9 @@
 // clusters, East Asian Width, and emoji presentation). That library is pure
 // Go. There is no standard terminal width, and uniseg deliberately differs
 // from C wcwidth; docs/compat/quirks.md Q-UTF-8-2 records that emulators
-// disagree with each other too. A measured per-terminal table is future
-// probe work, not a guess layered on top of this one.
+// disagree with each other too. Terminals that cluster graphemes (mode
+// 2027, or a profile known to do so) use Graphemes. Terminals that do not
+// use code points, which is what puts a ZWJ family on six columns.
 //
 // Ambiguous East Asian width is 1. A later profile can set it to 2 where a
 // terminal is known to use ambiguous-wide (xterm cjkWidth). Callers already
@@ -44,6 +45,47 @@ func Rune(r rune) int {
 		return 0
 	}
 	return uniseg.StringWidth(string(r))
+}
+
+// Measure returns the column width SetString should use. When
+// graphemeClustering is false, each code point contributes its own width
+// and zero-width scalars add nothing.
+func Measure(s string, graphemeClustering bool) int {
+	n := 0
+	for _, g := range Segments(s, graphemeClustering) {
+		if g.Width > 0 {
+			n += g.Width
+		}
+	}
+	return n
+}
+
+// Segments splits s the way the terminal will place it. Clustering keeps
+// each grapheme on one cell. Otherwise each code point is its own cell,
+// and a following zero-width scalar (joiner, combining mark, variation
+// selector) is appended to the previous cell so the bytes are still
+// written without adding a column.
+func Segments(s string, graphemeClustering bool) []Grapheme {
+	if graphemeClustering {
+		return Graphemes(s)
+	}
+	return codePoints(s)
+}
+
+func codePoints(s string) []Grapheme {
+	if s == "" {
+		return nil
+	}
+	var out []Grapheme
+	for _, r := range s {
+		w := Rune(r)
+		if w == 0 && len(out) > 0 {
+			out[len(out)-1].Text += string(r)
+			continue
+		}
+		out = append(out, Grapheme{Text: string(r), Width: w})
+	}
+	return out
 }
 
 // Graphemes splits s into grapheme clusters. The state is carried across

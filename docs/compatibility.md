@@ -14,7 +14,7 @@ This is the user-facing summary of how daifuku treats terminals. The research no
 
 `Screen.Info` is the row that won.
 
-Identity queries (XTVERSION, XTGETTCAP, DA1, DA2, DA3) run only when the row allows them, with an 80ms budget (`WithQueryTimeout`). Screen, tmux, the Linux console, and Apple Terminal are not queried. Silence never downgrades a row. A late reply is ignored.
+Identity queries (XTVERSION, XTGETTCAP, DA1, DA2, DA3) and a DECRQM for mode 2027 run only when the row allows them, in one write, with an 80ms budget (`WithQueryTimeout`). Screen, tmux, the Linux console, and Apple Terminal are not queried. Silence never downgrades a row. A late reply is ignored. A mode-2027 reply of set or permanently set turns grapheme clustering on. Reset, permanently reset, "not recognized", and silence leave the profile default.
 
 ## Color
 
@@ -34,9 +34,15 @@ The Linux console and GNU screen do not support SGR mouse. `WithMouse` does not 
 
 Bracketed paste and focus follow the profile. A paste that never closes is delivered when the escape timer fires (50ms of silence), so a missing terminator cannot stall the read loop.
 
+GNU screen does not get bracketed paste. Screen 4.09.01 accepts `CSI ? 2004 h` and still delivers a paste as ordinary text, so the screen profile leaves the mode off. `Info.BracketedPaste` is false there, and a paste is not reported as a `PasteEvent`. The parser still understands the brackets if some other terminal sends them.
+
 ## Unicode
 
-Column width is Unicode 15.0.0 grapheme clusters. Ambiguous East Asian width is 1. Emoji, ZWJ sequences, and variation selectors stay on one cell. This is not C `wcwidth`, and emulators disagree with each other. There is no per-terminal width override yet.
+Column width is Unicode 15.0.0. Ambiguous East Asian width is 1. This is not C `wcwidth`.
+
+Grapheme clustering is per profile. When it is on, a ZWJ sequence and a variation selector stay on one cell (a family emoji is 2 columns). When it is off, each code point is measured on its own, and a zero-width scalar does not add a column, so the same family is 6 columns. That is where a terminal that does not cluster leaves the cursor. Combining marks stay width 0 either way, so `e` plus U+0301 is still 1 column.
+
+WezTerm, foot, and tmux cluster by default. Screen, xterm, kitty, alacritty, and conhost do not, unless a mode-2027 query says the mode is set. The other rows start off and can be turned on by that same reply. tmux is not queried; its default is the measured one (clusters, width 2). `WithGraphemeClustering` overrides the profile and the query. `Screen.StringWidth` is the width `SetString` will use. Package `StringWidth` stays the clustered count.
 
 A wide glyph is never split across a plane edge. If something covers part of it, the leftover column is a space.
 
@@ -56,7 +62,7 @@ If virtual-terminal input is unavailable, key and mouse records are translated i
 - Consoles older than Windows 10 version 1511 cannot run the renderer (`ErrNoVirtualTerminal`).
 - No widget toolkit, line wrapping, or scrolling region.
 - Kitty keyboard flags, event types, and report-all-keys are not negotiated. The `CSI u` form is decoded when a terminal sends it.
-- No cursor-position probe, and no recorded emulator logs in this repository yet. The matrix in `docs/compat/` stays marked as literature until those probes exist.
+- No cursor-position probe in the library itself. The matrix in `docs/compat/` is still a literature review. Two cells were changed from a live run: GNU screen does not bracket pastes, and ZWJ width follows the clustering mode above.
 - Synchronized output (mode 2026) wraps a frame only for profiles that list it.
 - The hardware cursor is hidden until `SetCursor`. The diff's own cursor and the parked cursor are the same cell after a flush that shows it.
 

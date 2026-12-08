@@ -1,6 +1,7 @@
-// Command unicode prints grapheme samples and the column width daifuku
-// uses for them. Ambiguous East Asian width stays 1. Combining marks,
-// emoji, and ZWJ sequences count as one cluster.
+// Command unicode prints grapheme samples and the column width this
+// screen uses for them. Ambiguous East Asian width stays 1. When the
+// profile clusters graphemes, a ZWJ sequence is one cell. Otherwise each
+// code point is measured on its own.
 //
 //	go run ./examples/unicode
 //
@@ -15,8 +16,8 @@ import (
 	"github.com/IMetZach/daifuku"
 )
 
-func pad(s string, cols int) string {
-	w := daifuku.StringWidth(s)
+func pad(scr *daifuku.Screen, s string, cols int) string {
+	w := scr.StringWidth(s)
 	if w >= cols {
 		return s
 	}
@@ -45,7 +46,7 @@ func main() {
 		scr.SetString(0, 0, "unicode", daifuku.Style{}.WithAttr(daifuku.Bold))
 		scr.SetString(10, 0, "cluster and columns", daifuku.Style{}.WithAttr(daifuku.Dim))
 		for i, s := range samples {
-			line := fmt.Sprintf("%s  %d", pad(s, 8), daifuku.StringWidth(s))
+			line := fmt.Sprintf("%s  %d", pad(scr, s, 8), scr.StringWidth(s))
 			scr.SetString(0, 2+i, line, daifuku.Style{})
 		}
 		_, h := scr.Size()

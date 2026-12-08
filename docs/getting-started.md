@@ -25,7 +25,7 @@ if err := scr.Flush(); err != nil {
 
 `Open` puts the terminal in raw mode, switches to the alternate screen, and hides the cursor. `Close` restores all of that, including when the calling goroutine panics. Do not call `os.Exit` while a screen is open; it skips the deferred `Close`.
 
-Coordinates are zero-based, origin at the top left. `SetString` does not wrap. It measures grapheme clusters, so `日本語`, `😀`, and `👨‍👩‍👧` each occupy the columns `StringWidth` reports. A cluster that does not fit on the rest of the row is left out.
+Coordinates are zero-based, origin at the top left. `SetString` does not wrap. It measures text the way that screen's terminal does: grapheme clusters when the profile clusters, each code point otherwise. `Screen.StringWidth` reports that width. Package `StringWidth` is always the clustered count, so a ZWJ family is 2 there and may be 6 on the screen. A run that does not fit on the rest of the row is left out.
 
 `Flush` writes only the cells that changed.
 
@@ -97,7 +97,7 @@ A wide character that a higher plane or a clip edge would cut in half is drawn a
 | `examples/demo` | The full tour: cursor, planes, mouse, Unicode, a profile panel |
 | `examples/paint` | Mouse painting (`WithMouse`) |
 | `examples/split` | Two planes that reflow on resize |
-| `examples/unicode` | Clusters and `StringWidth` |
+| `examples/unicode` | Samples and `Screen.StringWidth` |
 
 ```bash
 go run ./examples/demo

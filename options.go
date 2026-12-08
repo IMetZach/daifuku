@@ -17,6 +17,8 @@ type config struct {
 	querySet     bool
 	mouse        MouseTracking
 	mouseSet     bool
+	grapheme     bool
+	graphemeSet  bool
 }
 
 // Option configures Open.
@@ -85,6 +87,17 @@ func WithMouse(mode MouseTracking) Option {
 func WithProfile(name string) Option {
 	return func(c *config) {
 		c.profile = name
+	}
+}
+
+// WithGraphemeClustering overrides the profile's width mode. True measures
+// grapheme clusters (a ZWJ family is one cell). False measures each code
+// point, which is where a terminal that does not cluster leaves the cursor.
+// The override wins over both the profile default and a mode-2027 reply.
+func WithGraphemeClustering(on bool) Option {
+	return func(c *config) {
+		c.grapheme = on
+		c.graphemeSet = true
 	}
 }
 

@@ -39,6 +39,9 @@ type Info struct {
 	QueriesOK bool
 	// Monochrome is true when NO_COLOR was set. Other fields stay.
 	Monochrome bool
+	// GraphemeClustering is whether SetString keeps a ZWJ sequence on one
+	// cell. False means each code point is measured on its own.
+	GraphemeClustering bool
 }
 
 // ColorDirect is the Colors value that means 24-bit color.
@@ -53,20 +56,21 @@ func (s *Screen) Info() Info {
 	defer s.mu.Unlock()
 	p := s.prof
 	return Info{
-		Name:             p.Name,
-		Colors:           p.Colors,
-		BCE:              p.BCE,
-		AltScreen:        p.AltScreen,
-		BracketedPaste:   p.BracketedPaste,
-		Focus:            p.Focus,
-		SyncOutput:       p.SyncOutput,
-		SGRMouse:         p.SGRMouse,
-		MouseEnabled:     p.Mouse == profile.MouseSGR,
-		Italics:          p.Italics,
-		UnderlineStyles:  p.UnderlineStyles,
-		DoubleUnderline:  p.DoubleUnderline,
-		BrightBackground: p.BrightBackground,
-		QueriesOK:        p.QueriesOK,
-		Monochrome:       p.Monochrome,
+		Name:               p.Name,
+		Colors:             p.Colors,
+		BCE:                p.BCE,
+		AltScreen:          p.AltScreen,
+		BracketedPaste:     p.BracketedPaste,
+		Focus:              p.Focus,
+		SyncOutput:         p.SyncOutput,
+		SGRMouse:           p.SGRMouse,
+		MouseEnabled:       p.Mouse == profile.MouseSGR,
+		Italics:            p.Italics,
+		UnderlineStyles:    p.UnderlineStyles,
+		DoubleUnderline:    p.DoubleUnderline,
+		BrightBackground:   p.BrightBackground,
+		QueriesOK:          p.QueriesOK,
+		Monochrome:         p.Monochrome,
+		GraphemeClustering: p.GraphemeClustering,
 	}
 }

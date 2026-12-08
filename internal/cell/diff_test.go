@@ -98,6 +98,21 @@ func TestDiffZWJIsOneCluster(t *testing.T) {
 	}
 }
 
+func TestDiffCodePointZWJIsSixColumns(t *testing.T) {
+	d := NewDisplay(8, 1)
+	d.SetGraphemeClustering(false)
+	const family = "👨‍👩‍👧"
+	d.SetString(0, 0, family, Style{})
+	if got, want := flushString(t, d), family; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	// Six columns consumed, so a following ASCII lands at column 6.
+	d.SetString(6, 0, "Z", Style{})
+	if got, want := flushString(t, d), "Z"; got != want {
+		t.Fatalf("follow got %q want %q", got, want)
+	}
+}
+
 func TestWideRuneDoesNotFit(t *testing.T) {
 	d := NewDisplay(1, 1)
 	d.SetString(0, 0, "あ", Style{})

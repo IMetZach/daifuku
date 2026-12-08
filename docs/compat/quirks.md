@@ -557,8 +557,10 @@ brackets themselves appear as input. The terminfo names `BD`, `BE`, `PS`, and
 `PE` come from vim (`terminfo.src:6056-6065`).
 
 **Workaround.** Enable `CSI ? 2004 h` on terminals whose table includes the
-feature. Treat bytes between `CSI 200 ~` and `CSI 201 ~` as a paste event,
-not as typed keys. Disable with `CSI ? 2004 l` on shutdown.
+feature, except GNU screen. Screen 4.09.01 accepts the mode and still
+delivers the paste as raw text, so the screen profile leaves it off.
+Treat bytes between `CSI 200 ~` and `CSI 201 ~` as a paste event, not as
+typed keys. Disable with `CSI ? 2004 l` on shutdown.
 
 **Sources.** `terminfo.src:6056-6065`; xterm ctlseqs Ps 2004.
 

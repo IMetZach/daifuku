@@ -2,6 +2,7 @@ package profile
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +23,65 @@ func TestParseReplies(t *testing.T) {
 	p := ApplyReplies(unknownBase("dumb"), r)
 	if p.Name != "wezterm" || p.Colors != ColorDirect {
 		t.Fatalf("upgrade %+v", p)
+	}
+}
+
+func TestMode2027UpgradesOnlyWhenSet(t *testing.T) {
+	set := "\x1b[?2027$p\x1b[?2027;1$yqz"
+	r, rest := parseReplies([]byte(set))
+	if !r.GraphemeSet || string(rest) != "qz" {
+		t.Fatalf("set reply %+v rest %q", r, rest)
+	}
+	x := ApplyReplies(xterm(), r)
+	if !x.GraphemeClustering || x.Name != "xterm" {
+		t.Fatalf("xterm after set %+v", x)
+	}
+
+	reset, _ := parseReplies([]byte("\x1b[?2027;2$y"))
+	if reset.GraphemeSet {
+		t.Fatal("reset should not set clustering")
+	}
+	w := ApplyReplies(wezterm(), reset)
+	if !w.GraphemeClustering || w.Name != "wezterm" {
+		t.Fatalf("wezterm reset downgraded %+v", w)
+	}
+
+	unknown, _ := parseReplies([]byte("\x1b[?2027;0$y"))
+	if unknown.GraphemeSet {
+		t.Fatal("unrecognized mode should not set clustering")
+	}
+	perm, _ := parseReplies([]byte("\x1b[?2027;3$y"))
+	if !perm.GraphemeSet {
+		t.Fatal("permanently set should enable clustering")
+	}
+	other, _ := parseReplies([]byte("\x1b[?2026;1$y"))
+	if other.GraphemeSet {
+		t.Fatal("a different mode must not enable grapheme clustering")
+	}
+
+	// Identity upgrade takes the new profile's default and does not copy
+	// xterm's clustering-off onto wezterm. A set reply can still enable
+	// a row whose default is off.
+	up := ApplyReplies(xterm(), Replies{XTVersion: "WezTerm 1"})
+	if up.Name != "wezterm" || !up.GraphemeClustering {
+		t.Fatalf("upgrade %+v", up)
+	}
+	kittyOn := ApplyReplies(xterm(), Replies{XTVersion: "kitty 0.32", GraphemeSet: true})
+	if kittyOn.Name != "kitty" || !kittyOn.GraphemeClustering {
+		t.Fatalf("kitty upgrade %+v", kittyOn)
+	}
+
+	// Screen and tmux are not queried. A reply does not change them.
+	scr := ApplyReplies(screenBase(), Replies{GraphemeSet: true})
+	if scr.GraphemeClustering || scr.BracketedPaste {
+		t.Fatalf("screen %+v", scr)
+	}
+	tm := ApplyReplies(tmuxBase(), Replies{GraphemeSet: false})
+	if !tm.GraphemeClustering {
+		t.Fatal("tmux clustering was cleared")
+	}
+	if !strings.Contains(queryRequest, "\x1b[?2027$p") {
+		t.Fatalf("query %q", queryRequest)
 	}
 }
 
