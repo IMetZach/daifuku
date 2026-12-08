@@ -48,6 +48,7 @@ Programs should not import `internal/`.
 | `Fill`, `Clear`, `Erase` | Cover with a style, return to the base, or punch a transparent hole. |
 | `SetCell`, `SetString` | Draw in local coordinates. |
 | `Parent`, `Close` | The clip parent, and removing a plane and its children. |
+| `Cell` | Read one local column back as a `CellView` (text, style, width, drawn, hole). |
 
 `Flush` flattens the stack, then diffs. Wide graphemes that would be torn by a higher plane or a clip edge are repaired before any bytes are written.
 

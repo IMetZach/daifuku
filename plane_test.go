@@ -79,6 +79,39 @@ func TestInfoHeadlessMouseOff(t *testing.T) {
 	}
 }
 
+func TestPlaneCellReadback(t *testing.T) {
+	s, _, _ := openTest(t, 6, 2)
+	s.SetString(0, 0, "ab", Style{}.WithFG(Indexed(Green)))
+	s.SetCell(2, 0, 'あ', Style{})
+	s.Root().Erase(0, 1)
+	wide, ok := s.Root().Cell(2, 0)
+	if !ok || !wide.Drawn || wide.Text != "あ" || wide.Width != 2 {
+		t.Fatalf("wide %+v ok %v", wide, ok)
+	}
+	cont, ok := s.Root().Cell(3, 0)
+	if !ok || !cont.Drawn || cont.Width != 0 || cont.Text != "" {
+		t.Fatalf("continuation %+v", cont)
+	}
+	first, _ := s.Root().Cell(0, 0)
+	if first.Text != "a" || first.Style.FG != Indexed(Green) {
+		t.Fatalf("first %+v", first)
+	}
+	hole, ok := s.Root().Cell(0, 1)
+	if !ok || !hole.Hole || hole.Drawn {
+		t.Fatalf("hole %+v", hole)
+	}
+	base, ok := s.Root().Cell(1, 1)
+	if !ok || base.Drawn || base.Hole || base.Width != 1 {
+		t.Fatalf("base %+v", base)
+	}
+	if _, ok := s.Root().Cell(-1, 0); ok {
+		t.Fatal("outside")
+	}
+	if _, ok := (*Plane)(nil).Cell(0, 0); ok {
+		t.Fatal("nil")
+	}
+}
+
 func TestSubplaneClipOnScreen(t *testing.T) {
 	s, out, _ := openTest(t, 6, 2)
 	parent := s.NewPlane(1, 0, 2, 1)
