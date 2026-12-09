@@ -11,6 +11,7 @@
 //
 // The set follows the widgets listed in notcurses(3): menu, selector,
 // multiselector, reel, tree, tabbed, progress bar, plots, reader, and
-// file-descriptor / subprocess planes. Behavior matches those widgets.
+// file-descriptor / subprocess planes, plus Visual for pictures.
+// Behavior matches those widgets.
 // The implementation is original Go, not a translation of the C library.
 package widgets

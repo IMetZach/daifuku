@@ -18,6 +18,12 @@ const (
 	BlitterQuad
 	// BlitterBraille is the 2 by 4 braille pattern.
 	BlitterBraille
+	// BlitterSextant is the 2 by 3 block sextants. A full cell is U+2588,
+	// and the left and right halves stay U+258C and U+2590.
+	BlitterSextant
+	// BlitterPixel draws the plot with the screen's pixel protocol.
+	// When the screen has none, Draw uses sextants.
+	BlitterPixel
 )
 
 // PlotKind selects bars from the baseline or a line through the samples.
@@ -73,6 +79,7 @@ type series struct {
 	follow    bool
 	zoom      float64
 	lastSlots int
+	image     daifuku.ImageID
 }
 
 // NewPlot builds a float plot on plane.
@@ -116,11 +123,19 @@ func planeOf(s *series) *daifuku.Plane {
 	return s.plane
 }
 
-// Close is a no-op. The caller's plane stays open.
-func (p *Plot) Close() {}
+// Close drops a pixel-blitter picture. The caller's plane stays open.
+func (p *Plot) Close() {
+	if p != nil {
+		p.s.clearImage()
+	}
+}
 
-// Close is a no-op. The caller's plane stays open.
-func (p *IntPlot) Close() {}
+// Close drops a pixel-blitter picture. The caller's plane stays open.
+func (p *IntPlot) Close() {
+	if p != nil {
+		p.s.clearImage()
+	}
+}
 
 // Add appends a sample and follows it when the window is pinned to the tail.
 func (p *Plot) Add(sample float64) {
@@ -396,9 +411,19 @@ func (s *series) draw() {
 		gh = h - 1
 	}
 	if gw < 1 || gh < 1 {
+		s.clearImage()
 		return
 	}
-	cw, ch := blitterCell(s.opts.Blitter)
+	b := s.opts.Blitter
+	if b == BlitterPixel {
+		if s.drawPixel(gx, gy, gw, gh) {
+			return
+		}
+		b = BlitterSextant
+	} else {
+		s.clearImage()
+	}
+	cw, ch := blitterCell(b)
 	pixW, pixH := gw*cw, gh*ch
 	slots := s.opts.Slots
 	if slots < 1 {
@@ -421,7 +446,7 @@ func (s *series) draw() {
 	}
 	for cy := 0; cy < gh; cy++ {
 		for cx := 0; cx < gw; cx++ {
-			r := cellGlyph(s.opts.Blitter, pix, pixW, pixH, cx*cw, cy*ch, cw, ch)
+			r := cellGlyph(b, pix, pixW, pixH, cx*cw, cy*ch, cw, ch)
 			s.plane.SetCell(gx+cx, gy+cy, r, s.opts.Style)
 		}
 	}
@@ -598,6 +623,8 @@ func blitterCell(b Blitter) (cw, ch int) {
 		return 2, 2
 	case BlitterBraille:
 		return 2, 4
+	case BlitterSextant, BlitterPixel:
+		return 2, 3
 	default:
 		return 1, 8
 	}
@@ -611,6 +638,8 @@ func cellGlyph(b Blitter, pix []bool, pixW, pixH, x, y, cw, ch int) rune {
 		return quadGlyph(pix, pixW, pixH, x, y)
 	case BlitterBraille:
 		return brailleGlyph(pix, pixW, pixH, x, y)
+	case BlitterSextant:
+		return sextantGlyph(pix, pixW, pixH, x, y)
 	default:
 		return eighthGlyph(pix, pixW, pixH, x, y, ch)
 	}
@@ -677,6 +706,58 @@ var quadRunes = [16]rune{
 	'▖', '▌', '▞', '▛',
 	'▗', '▚', '▐', '▜',
 	'▄', '▙', '▟', '█',
+}
+
+func sextantGlyph(pix []bool, w, h, x, y int) rune {
+	var bits int
+	if pixAt(pix, w, h, x, y) {
+		bits |= 1
+	}
+	if pixAt(pix, w, h, x+1, y) {
+		bits |= 2
+	}
+	if pixAt(pix, w, h, x, y+1) {
+		bits |= 4
+	}
+	if pixAt(pix, w, h, x+1, y+1) {
+		bits |= 8
+	}
+	if pixAt(pix, w, h, x, y+2) {
+		bits |= 16
+	}
+	if pixAt(pix, w, h, x+1, y+2) {
+		bits |= 32
+	}
+	return sextantRune(bits)
+}
+
+// sextantRune maps a 6-bit mask to the Symbols for Legacy Computing sextant.
+// Bit 0 is the upper left and bit 5 the lower right. Masks that Unicode
+// unified with older blocks use those blocks: 21 is the left half, 42 the
+// right half, and 63 the full block. The rest sit at U+1FB00 in binary
+// order, skipping those three holes.
+func sextantRune(bits int) rune {
+	switch bits {
+	case 0:
+		return ' '
+	case 21:
+		return '▌'
+	case 42:
+		return '▐'
+	case 63:
+		return '█'
+	}
+	if bits < 1 || bits > 62 {
+		return ' '
+	}
+	hole := 0
+	if bits > 21 {
+		hole++
+	}
+	if bits > 42 {
+		hole++
+	}
+	return 0x1FB00 + rune(bits-1-hole)
 }
 
 func brailleGlyph(pix []bool, w, h, x, y int) rune {

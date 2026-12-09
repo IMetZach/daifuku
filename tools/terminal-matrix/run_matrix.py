@@ -647,6 +647,9 @@ class X11(Driver):
 class XTerm(X11):
     name = "xterm"
     paste_chord = "shift+Insert"
+    # xterm_extra is inserted before -geometry. The graphics pass sets
+    # ("-ti", "vt340") so a Sixel-enabled build advertises feature 4.
+    xterm_extra = ()
 
     def __init__(self):
         super().__init__()
@@ -662,6 +665,7 @@ class XTerm(X11):
         self.popen(
             [
                 "xterm",
+                *self.xterm_extra,
                 "-geometry",
                 "100x32+50+40",
                 "-u8",
@@ -1561,7 +1565,75 @@ def run_one(kind):
     return rep
 
 
+def run_graphics():
+    """Place a picture in kitty, wezterm, foot, and sixel xterm.
+
+    This does not reuse the full example tour. It runs `probe graphics`,
+    which lets daifuku query the terminal and write one JSON record.
+    """
+    ensure_display()
+    OUT.mkdir(parents=True, exist_ok=True)
+    probe = str(PROBE)
+    if not os.path.isfile(probe):
+        built = subprocess.run(
+            ["go", "build", "-o", probe, "./tools/terminal-matrix"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=child_env(),
+        )
+        if built.returncode != 0:
+            print(built.stderr)
+            return 1
+    records = []
+    targets = [
+        ("kitty", ["kitty", "--version"]),
+        ("wezterm", ["wezterm", "--version"]),
+        ("foot", ["foot", "--version"]),
+        ("xterm", ["xterm", "-version"]),
+    ]
+    for kind, version_cmd in targets:
+        if shutil.which(version_cmd[0]) is None:
+            records.append({"name": kind, "installed": False})
+            print(f"{kind}: not installed")
+            continue
+        out = OUT / f"graphics-{kind}.json"
+        if out.exists():
+            out.unlink()
+        ver = run(version_cmd, timeout=10)
+        version = (ver.stdout or ver.stderr).strip().splitlines()
+        version = version[0] if version else ""
+        cls = DRIVERS[kind]
+        drv = cls()
+        argv = [probe, "graphics", str(out)]
+        if kind == "xterm":
+            drv.xterm_extra = ("-ti", "vt340")
+        print(f"graphics {kind} ({version})", flush=True)
+        try:
+            drv.start(argv)
+            deadline = time.time() + 8
+            while time.time() < deadline and not out.exists():
+                time.sleep(0.1)
+            rec = {"name": kind, "installed": True, "version": version}
+            if out.exists():
+                rec["report"] = json.loads(out.read_text())
+            else:
+                rec["error"] = "probe did not write a report"
+            records.append(rec)
+        except Exception as exc:
+            records.append({"name": kind, "installed": True, "version": version, "error": str(exc)})
+        finally:
+            drv.close()
+    summary = OUT / "graphics.json"
+    summary.write_text(json.dumps(records, indent=2) + "\n")
+    print(summary)
+    return 0
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "graphics":
+        sys.exit(run_graphics())
     only = None
     if len(sys.argv) > 1:
         only = sys.argv[1].split(",")

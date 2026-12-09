@@ -73,6 +73,12 @@ type Style struct {
 	Underline UnderlineStyle
 	FG        Color
 	BG        Color
+	// exact keeps a 24-bit foreground across a profile that would
+	// otherwise quantize it. Kitty unicode placeholders store the image
+	// id in that color, so a downgrade would attach the cell to the
+	// wrong picture. The screen sets it; programs cannot, because the
+	// field is unexported outside this package.
+	exact bool
 }
 
 // WithAttr returns a copy with a OR-ed into the attribute mask.
@@ -114,10 +120,11 @@ type Cell struct {
 	FG        Color
 	BG        Color
 	Width     int
+	exact     bool
 }
 
 func (c Cell) style() Style {
-	return Style{Attr: c.Attr, Underline: c.Underline, FG: c.FG, BG: c.BG}
+	return Style{Attr: c.Attr, Underline: c.Underline, FG: c.FG, BG: c.BG, exact: c.exact}
 }
 
 func blankCell() Cell {

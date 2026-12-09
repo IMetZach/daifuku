@@ -106,6 +106,19 @@ func TestTerminfoSequenceOverrides(t *testing.T) {
 	assertKeys(t, got, []Key{{Code: KeyF1}})
 }
 
+func TestKittyGraphicsReplyIsNotAKey(t *testing.T) {
+	p := NewParser()
+	got := p.Push([]byte("a\x1b_Gi=1;OK\x1b\\b"))
+	assertKeys(t, got, []Key{{Code: KeyRune, Rune: 'a'}, {Code: KeyRune, Rune: 'b'}})
+	// An unfinished APC waits, and flush turns it into Alt-_.
+	p = NewParser()
+	if keys := p.Push([]byte("\x1b_")); len(keys) != 0 || !p.Pending() {
+		t.Fatalf("pending APC keys %#v pending %v", keys, p.Pending())
+	}
+	flushed := p.Flush()
+	assertKeys(t, flushed, []Key{{Code: KeyRune, Rune: '_', Mod: ModAlt}})
+}
+
 func TestKeyHelpers(t *testing.T) {
 	k := Key{Code: KeyRune, Rune: 'c', Mod: ModCtrl}
 	if !k.IsCtrl('c') || !k.IsCtrl('C') {

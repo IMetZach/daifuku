@@ -56,6 +56,7 @@ type Screen struct {
 	wg          sync.WaitGroup
 	closeOnce   sync.Once
 	restoreOnce sync.Once
+	images      imageTable
 }
 
 // Open takes over the terminal on stdin and stdout.
@@ -187,21 +188,38 @@ func Open(opts ...Option) (*Screen, error) {
 		return nil, fmt.Errorf("daifuku: enter alternate screen: %w", err)
 	}
 	s.entered = true
-	if cfg.manage && s.prof.QueriesOK {
-		budget := profile.DefaultQueryBudget
-		if cfg.querySet {
-			budget = cfg.queryTimeout
+	cw, ch := s.readCellPixels(cfg.width, cfg.height)
+	budget := profile.DefaultQueryBudget
+	if cfg.querySet {
+		budget = cfg.queryTimeout
+	}
+	writeQuery := func(b []byte) error {
+		_, err := s.out.Write(b)
+		return err
+	}
+	if cfg.manage && s.prof.QueriesOK && budget > 0 && s.fd >= 0 {
+		replies, preload, err := profile.Probe(s.fd, writeQuery, budget)
+		if err == nil {
+			s.prof = profile.ApplyReplies(s.prof, replies)
+			s.prof = profile.ApplyGraphics(s.prof, replies)
+			s.preload = preload
 		}
-		if budget > 0 && s.fd >= 0 {
-			replies, preload, err := profile.Probe(s.fd, func(b []byte) error {
-				_, err := s.out.Write(b)
-				return err
-			}, budget)
-			if err == nil {
-				s.prof = profile.ApplyReplies(s.prof, replies)
-				s.preload = preload
-			}
+	}
+	// tmux is not identity-probed. A passthrough graphics query still
+	// runs, and silence leaves pictures off. Screen is not queried.
+	graphicsOff := cfg.graphicsSet && cfg.graphics == GraphicsNone
+	if cfg.manage && s.prof.Name == "tmux" && !graphicsOff && budget > 0 && s.fd >= 0 {
+		replies, preload, err := profile.ProbePassthrough(s.fd, writeQuery, budget)
+		if err == nil {
+			s.prof = profile.ApplyGraphics(s.prof, replies)
+			s.preload = append(s.preload, preload...)
 		}
+	}
+	if s.prof.CellPxW == 0 {
+		s.prof.CellPxW, s.prof.CellPxH = cw, ch
+	}
+	if cfg.graphicsSet && cfg.graphics != GraphicsAuto {
+		s.prof = profile.ForceGraphics(s.prof, profile.Graphics(cfg.graphics))
 	}
 	if cfg.graphemeSet {
 		s.prof.GraphemeClustering = cfg.grapheme
@@ -313,9 +331,17 @@ func (s *Screen) Flush() error {
 		return ErrClosed
 	}
 	s.engine.Present(plane.Composite(s.root))
+	s.stampPlaceholders()
+	if s.sixelNeedsClear() {
+		s.engine.Invalidate()
+		s.markInlineUnsent()
+	}
 	var buf bytes.Buffer
 	if err := s.engine.Flush(&buf); err != nil {
 		return err
+	}
+	if s.emitGraphics(&buf) {
+		s.engine.ForgetCursor()
 	}
 	s.parkCursor(&buf)
 	frame := s.prof.WrapSync(buf.String())
@@ -447,7 +473,11 @@ func (s *Screen) restore() {
 			// Still in raw mode here, so the exit sequences are not echoed
 			// or newline-translated. Termios is restored after the write.
 			// prof.Exit resets every private mode this profile enabled,
-			// then CSI 0 m (not a terminfo sgr0).
+			// then CSI 0 m (not a terminfo sgr0). A Kitty delete runs
+			// first so an image id does not survive the alternate screen.
+			if extra := s.graphicsCleanup(); extra != "" {
+				_, _ = io.WriteString(out, extra)
+			}
 			_, _ = io.WriteString(out, s.prof.Exit())
 		}
 		s.mu.Unlock()

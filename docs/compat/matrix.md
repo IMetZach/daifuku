@@ -352,6 +352,87 @@ said “UTF-8: yes.”
 | Ambiguous East Asian width | xterm’s `cjkWidth` resource is reflected by read-only mode 1021. Applications cannot turn it on with DECSET. | Defaults for the other emulators. |
 | Wide-character overwrite | tcell writes two spaces and two backspaces before a wide rune because some terminals leave the previous second cell on screen. The comment does not name the terminals. | Which of the thirteen still show that ghost. |
 
+## Graphics
+
+Pixel protocols are separate from the text cell grid. “Kitty” is the Kitty
+graphics protocol (APC `G`, including transmit, place, delete, z-index, and
+chunked base64). “Placeholders” is that protocol’s U+10EEEE virtual
+placement. “Sixel” is DEC Sixel. “iTerm2” is OSC 1337 inline images, which
+WezTerm also accepts. “daifuku” is what this library uses when a query is
+silent. A positive query can upgrade a `none` row. It does not downgrade a
+row that already names a protocol. GNU screen is not probed.
+
+| Terminal | Kitty graphics | Placeholders | Sixel | iTerm2 OSC 1337 | daifuku when silent |
+| --- | --- | --- | --- | --- | --- |
+| kitty | yes | yes (0.28+) | no | no | kitty |
+| WezTerm | yes | yes | yes | yes | kitty |
+| iTerm2 | partial (3.5+) | partial | yes | yes | iterm2 |
+| foot | no | no | yes | no | sixel |
+| xterm | no | no | partial | no | none |
+| Konsole | partial | unverified | yes | no | sixel |
+| mintty | no | no | yes | no | sixel |
+| Windows Terminal | no | no | partial | no | none |
+| Alacritty | no | no | no | no | none |
+| VTE / GNOME Terminal | no | no | partial | no | none |
+| tmux | partial | partial | partial | partial | none |
+| GNU screen | no | no | no | no | none |
+| Linux console | no | no | no | no | none |
+| Apple Terminal | no | no | no | no | none |
+
+Notes for this table:
+
+- **kitty** publishes the graphics protocol, including Unicode placeholders
+  since 0.28.0 and the `U=1` feature query. It does not implement Sixel.
+  daifuku’s kitty row uses direct placement (cursor, `C=1`, z-index). Inside
+  tmux the same protocol uses placeholders plus a passthrough wrapper.
+- **WezTerm** documents Kitty graphics, Sixel, and iTerm2 inline images.
+  The profile fallback is Kitty. A Kitty OK from the query selects Kitty
+  even when Sixel is also advertised.
+- **iTerm2** documents OSC 1337 (`File=inline=1`). Release 3.5 added the
+  Kitty graphics protocol. The silent profile stays on OSC 1337 so an older
+  iTerm2 still gets a picture. A Kitty OK upgrades the row. Sixel alone
+  does not, because the profile already named a protocol.
+- **foot** documents Sixel and XTSMGRAPHICS and does not implement Kitty
+  graphics. The foot row is Sixel.
+- **xterm** Sixel is compile-time (`--enable-sixel`) and the vt340 terminal
+  id (`-ti vt340`) is what puts feature 4 in DA1. ctlseqs patch 413
+  documents XTSMGRAPHICS (`CSI ? Pi ; Pa ; Pv S`) and CSI 16 t for the
+  cell size. The silent row is none. DA1 feature 4 or an XTSMGRAPHICS
+  report upgrades it. `?64` in the service class is not feature 4.
+- **Konsole** has Sixel. Kitty graphics landed in later releases and is
+  marked partial because a version that only has Sixel is still current
+  in some distributions. The silent row is Sixel; a Kitty OK upgrades it.
+- **mintty** documents Sixel. The row is Sixel.
+- **Windows Terminal** added Sixel in a recent release. The silent row is
+  none so an older terminal is not sent a Sixel DCS. A query can upgrade.
+  ConPTY answers DA1 itself; that reply is not used as an identity, but a
+  feature-4 bit in it is treated as a Sixel upgrade, which may be wrong
+  when ConPTY’s DA1 does not describe the outer terminal.
+- **Alacritty** has no Kitty, Sixel, or iTerm2 image protocol.
+- **VTE** has experimented with Sixel. Kitty graphics are not implemented.
+  The silent row is none.
+- **tmux** does not draw images. Kitty sequences need
+  `set -g allow-passthrough on` (tmux 3.3a and later) and are wrapped in
+  the `DCS tmux;` passthrough. Placeholders are used so a pane redraw keeps
+  the picture attached to cells. Sixel is not wrapped: tmux 3.3 forwards a
+  Sixel DCS on its own, and wrapping it hides the sequence from that path.
+  OSC 1337 is wrapped. The silent row is none. A passthrough query that
+  gets no answer leaves graphics off, which is what happens when
+  passthrough is disabled. tmux also has to pass truecolor through
+  (`RGB` / terminal-overrides) or the placeholder’s 24-bit image id is
+  meaningless to the outer terminal. daifuku emits that color even on the
+  8-color tmux row.
+- **GNU screen** is not given a passthrough wrapper. Graphics stay off
+  unless `WithGraphics` names a protocol, and that override is sent raw.
+  Screen does not reliably deliver Kitty, Sixel, or OSC 1337.
+- **Linux console** and **Apple Terminal** have none of these protocols.
+- **Cell size** is `TIOCGWINSZ` pixel fields divided by the cell grid when
+  those fields are non-zero, otherwise CSI 16 t (`CSI 6 ; height ; width t`).
+  Zero means unknown. Scaling then uses 8×16 and says so.
+- **U+10EEEE** is one cell in Kitty and two columns in the Unicode width
+  tables daifuku uses for ordinary text. Placeholder cells are stored as
+  width 1. A tmux that measures that scalar as two columns will drift.
+
 ## Source dates that bound the table
 
 | Source | Date used |
@@ -363,6 +444,11 @@ said “UTF-8: yes.”
 | termstandard colors README | Fetched 2026-12-06 from `master`. It is a community list. Where it conflicts with ncurses comments, the cell is `disputed`. |
 | Synchronized-output adoption table | `contour-terminal/vt-extensions` `synchronized-output.md`, fetched 2026-12-06. |
 | Kitty keyboard protocol and text-sizing protocol | Fetched 2026-12-06. |
+| Kitty graphics protocol | <https://sw.kovidgoyal.net/kitty/graphics-protocol/>, including the Unicode placeholder section (0.28.0) and `rowcolumn-diacritics.txt`. |
+| iTerm2 images | <https://iterm2.com/documentation-images.html> (OSC 1337). Kitty graphics is the 3.5 release note. |
+| WezTerm image protocols | WezTerm documents Kitty graphics, Sixel, and iTerm2 inline images. |
+| foot Sixel | foot’s control-sequence documentation (XTSMGRAPHICS and Sixel). |
+| xterm Sixel | ctlseqs patch 413: Sixel, XTSMGRAPHICS, CSI 16 t. Feature 4 of DA1 is the vt340 bit. |
 | WezTerm `docs/escape-sequences.md` | Fetched 2026-12-06 from `main`. |
 | tmux.1 | Fetched 2026-12-06 from `master`. |
 | GNU screen.texinfo | Fetched 2026-12-06 from `screen.git`. |

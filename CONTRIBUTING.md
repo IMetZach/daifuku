@@ -71,6 +71,7 @@ The public API is the module root. New features should land in `internal/` unles
 - `internal/input` — key, mouse, paste, and focus decoding
 - `internal/width` — column width
 - `internal/profile` — the capability table
+- `internal/gfx` — Kitty, Sixel, and iTerm2 encoders. No terminal I/O.
 
 User-facing docs are `docs/getting-started.md`, `docs/api.md`, `docs/compatibility.md`, and `docs/architecture.md`. Godoc on every exported identifier is required; `TestExportedDocs` fails the build otherwise.
 

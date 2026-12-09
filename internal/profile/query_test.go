@@ -95,6 +95,58 @@ func TestApplyRepliesDoesNotDowngradeMonochrome(t *testing.T) {
 	}
 }
 
+func TestGraphicsReplies(t *testing.T) {
+	raw := "\x1b_Gi=31;OK\x1b\\" +
+		"\x1b_Gi=32,e=T,U=1;OK\x1b\\" +
+		"\x1b[?63;1;2;4;6c" +
+		"\x1b[?1;0;256S" +
+		"\x1b[6;20;10t" +
+		"q"
+	r, rest := parseReplies([]byte(raw))
+	if !r.Kitty || !r.KittyPlaceholders || !r.Sixel || r.SixelColors != 256 || r.CellW != 10 || r.CellH != 20 {
+		t.Fatalf("%+v", r)
+	}
+	if string(rest) != "q" {
+		t.Fatalf("rest %q", rest)
+	}
+	// Service class 64 is not feature 4, and a query echo is not OK.
+	plain, _ := parseReplies([]byte("\x1b[?64;1;2c\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"))
+	if plain.Sixel || plain.Kitty {
+		t.Fatalf("false positive %+v", plain)
+	}
+	// A Kitty OK wins, including on an xterm row that also reported Sixel.
+	if got := ApplyGraphics(xterm(), r); got.Graphics != GraphicsKitty || got.CellPxW != 10 {
+		t.Fatalf("kitty wins %+v", got)
+	}
+	sixelOnly := Replies{Sixel: true, SixelColors: 256, CellW: 10, CellH: 20}
+	x := ApplyGraphics(xterm(), sixelOnly)
+	if x.Graphics != GraphicsSixel || x.SixelColors != 256 || x.CellPxW != 10 || x.CellPxH != 20 {
+		t.Fatalf("xterm graphics %+v", x)
+	}
+	// Kitty wins over a profile that already named Sixel, and over iTerm2.
+	k := ApplyGraphics(foot(), Replies{Kitty: true, Sixel: true})
+	if k.Graphics != GraphicsKitty || k.Placeholders {
+		t.Fatalf("foot upgraded %+v", k)
+	}
+	// iTerm2 keeps OSC 1337 when the only positive reply is Sixel.
+	it := ApplyGraphics(iterm2(), Replies{Sixel: true})
+	if it.Graphics != GraphicsITerm2 {
+		t.Fatalf("iterm %+v", it)
+	}
+	tm := ApplyGraphics(tmuxBase(), Replies{Kitty: true})
+	if tm.Graphics != GraphicsKitty || !tm.Passthrough || !tm.Placeholders {
+		t.Fatalf("tmux %+v", tm)
+	}
+	forced := ForceGraphics(kitty(), GraphicsNone)
+	if forced.Graphics != GraphicsNone {
+		t.Fatal("force off")
+	}
+	screenKitty := ForceGraphics(screenBase(), GraphicsKitty)
+	if screenKitty.Graphics != GraphicsKitty || screenKitty.Passthrough || screenKitty.Placeholders {
+		t.Fatalf("screen override %+v", screenKitty)
+	}
+}
+
 func TestProbeBudgetDoesNotHang(t *testing.T) {
 	// PollRead on a pipe with no data returns when the timeout elapses.
 	pr, pw, err := os.Pipe()

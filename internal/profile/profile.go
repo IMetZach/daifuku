@@ -33,6 +33,22 @@ const (
 	DirectColon
 )
 
+// Graphics is the pixel protocol a profile uses when queries are silent.
+// A positive query can upgrade GraphicsNone. It does not downgrade a
+// protocol the profile already named.
+type Graphics int
+
+const (
+	// GraphicsNone means text blitters only.
+	GraphicsNone Graphics = iota
+	// GraphicsKitty is the Kitty graphics protocol.
+	GraphicsKitty
+	// GraphicsSixel is DEC Sixel.
+	GraphicsSixel
+	// GraphicsITerm2 is OSC 1337 inline images.
+	GraphicsITerm2
+)
+
 // MouseSupport is the tracking daifuku will enable.
 type MouseSupport int
 
@@ -78,6 +94,20 @@ type Profile struct {
 	// A mode-2027 reply of set or permanently set turns this on. Silence
 	// and reset leave the profile default.
 	GraphemeClustering bool
+	// Graphics is the pixel protocol. GraphicsNone leaves pictures to
+	// the text blitters.
+	Graphics Graphics
+	// Placeholders is Kitty's U+10EEEE path. It is set for tmux, where
+	// the multiplexer stores the cells and the outer terminal paints them.
+	Placeholders bool
+	// Passthrough wraps graphics sequences for tmux. GNU screen does not
+	// get one; its graphics stay off unless the program forces a protocol.
+	Passthrough bool
+	// CellPxW and CellPxH are one cell in pixels. Zero means unknown.
+	CellPxW, CellPxH int
+	// SixelColors is the XTSMGRAPHICS register count. Zero means the
+	// encoder default.
+	SixelColors int
 }
 
 // Environ is the process environment as key/value pairs.
@@ -348,6 +378,7 @@ func kitty() Profile {
 	p.Direct = DirectColon
 	p.BCE = false
 	p.SyncOutput = true
+	p.Graphics = GraphicsKitty
 	return p
 }
 
@@ -363,6 +394,7 @@ func wezterm() Profile {
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = true
 	p.GraphemeClustering = true
+	p.Graphics = GraphicsKitty
 	return p
 }
 
@@ -371,6 +403,7 @@ func iterm2() Profile {
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = true
 	p.Focus = false // not confirmed in the iTerm2 test notes
+	p.Graphics = GraphicsITerm2
 	return p
 }
 
@@ -386,6 +419,7 @@ func konsole() Profile {
 	p := baseModern("konsole")
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = false
+	p.Graphics = GraphicsSixel
 	return p
 }
 
@@ -394,6 +428,7 @@ func foot() Profile {
 	p.Direct = DirectColonEmpty
 	p.SyncOutput = true
 	p.GraphemeClustering = true
+	p.Graphics = GraphicsSixel
 	return p
 }
 
@@ -514,6 +549,7 @@ func appleTerminal() Profile {
 func mintty() Profile {
 	p := baseModern("mintty")
 	p.Direct = DirectSemicolon
+	p.Graphics = GraphicsSixel
 	return p
 }
 

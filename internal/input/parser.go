@@ -245,6 +245,18 @@ func (p *Parser) parseESC(force bool) (Key, int, bool, bool) {
 		return Key{}, 0, false, false
 	}
 	switch p.buf[1] {
+	case '_':
+		// APC. Kitty answers a graphics command with one of these. q=2
+		// asks it not to, and a reply that arrives anyway is not a key.
+		// An unfinished APC waits; on flush it is Alt-_.
+		if n := consumeST(p.buf); n > 0 {
+			return Key{}, n, true, false
+		}
+		if !force {
+			return Key{}, 0, false, false
+		}
+		r, size := utf8.DecodeRune(p.buf[1:])
+		return Key{Code: KeyRune, Rune: r, Mod: ModAlt}, 1 + size, true, true
 	case '[':
 		return p.parseCSI(force)
 	case 'O':
@@ -274,6 +286,15 @@ func (p *Parser) parseESC(force bool) (Key, int, bool, bool) {
 		}
 		return Key{Code: KeyRune, Rune: r, Mod: ModAlt}, 1 + size, true, true
 	}
+}
+
+func consumeST(buf []byte) int {
+	for i := 2; i < len(buf)-1; i++ {
+		if buf[i] == 0x1b && buf[i+1] == '\\' {
+			return i + 2
+		}
+	}
+	return 0
 }
 
 func (p *Parser) parseCSI(force bool) (Key, int, bool, bool) {

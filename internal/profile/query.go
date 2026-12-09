@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IMetZach/daifuku/internal/gfx"
 	"github.com/IMetZach/daifuku/internal/term"
 )
 
@@ -35,16 +36,40 @@ type Replies struct {
 	// permanently set (3). Reset, permanently reset, and "not recognized"
 	// leave this false so the profile default stands.
 	GraphemeSet bool
+	// Kitty is a graphics-protocol OK. KittyPlaceholders is U=1 on a
+	// feature reply. Open uses placeholders for tmux only.
+	Kitty             bool
+	KittyPlaceholders bool
+	// Sixel is DA1 feature 4 or a successful XTSMGRAPHICS report.
+	Sixel       bool
+	SixelColors int
+	// CellW and CellH are the CSI 16 t reply: cell width and height in
+	// pixels. The wire order is height then width.
+	CellW, CellH int
 }
 
 // Probe writes the query set and reads until budget elapses. Bytes that are
 // not query replies are returned as preload so a key pressed during startup
 // is not lost. A silent terminal returns zero replies and a nil error.
+// The write includes the graphics queries (Kitty, XTSMGRAPHICS, CSI 16 t).
 func Probe(fd int, write func([]byte) error, budget time.Duration) (Replies, []byte, error) {
+	payload := append([]byte(queryRequest), gfx.Query()...)
+	return probeBytes(fd, write, payload, budget)
+}
+
+// ProbePassthrough sends the graphics queries inside a tmux passthrough
+// DCS. Identity queries stay off for multiplexers; this one only asks
+// about pictures and cell size. No reply means graphics stay off, which
+// is what happens when allow-passthrough is not set.
+func ProbePassthrough(fd int, write func([]byte) error, budget time.Duration) (Replies, []byte, error) {
+	return probeBytes(fd, write, gfx.WrapTmux(gfx.Query()), budget)
+}
+
+func probeBytes(fd int, write func([]byte) error, payload []byte, budget time.Duration) (Replies, []byte, error) {
 	if budget <= 0 {
 		return Replies{}, nil, nil
 	}
-	if err := write([]byte(queryRequest)); err != nil {
+	if err := write(payload); err != nil {
 		return Replies{}, nil, err
 	}
 	deadline := time.Now().Add(budget)
@@ -140,6 +165,7 @@ func nameFromVersion(v string) (string, bool) {
 // parseReplies pulls XTVERSION, XTGETTCAP, and DA replies out of buf.
 // Unrecognized leading bytes are kept, in order, as user input.
 func parseReplies(buf []byte) (Replies, []byte) {
+	buf = gfx.UnwrapTmux(buf)
 	var r Replies
 	var rest []byte
 	for len(buf) > 0 {
@@ -161,11 +187,34 @@ func parseReplies(buf []byte) (Replies, []byte) {
 			r.RGB = true
 		case "da2":
 			r.DA2 = payload
-		case "da1":
-			r.DA1 = true
 		case "decrpm":
 			if graphemeModeSet(payload) {
 				r.GraphemeSet = true
+			}
+		case "da1":
+			r.DA1 = true
+			if gfx.DA1Sixel(payload) {
+				r.Sixel = true
+			}
+		case "kitty":
+			kr := gfx.ParseKittyAPC(payload)
+			if kr.OK {
+				r.Kitty = true
+				if kr.Placeholders {
+					r.KittyPlaceholders = true
+				}
+			}
+		case "xtsm":
+			x := gfx.ParseXTSM(payload)
+			if x.Sixel {
+				r.Sixel = true
+			}
+			if x.Colors > r.SixelColors {
+				r.SixelColors = x.Colors
+			}
+		case "cellpx":
+			if w, h, ok := gfx.ParseCellSize(payload); ok {
+				r.CellW, r.CellH = w, h
 			}
 		}
 	}
@@ -195,6 +244,17 @@ func consumeReply(buf []byte) (n int, ok bool, kind, payload string) {
 			return end + 2, true, "drop", ""
 		}
 	}
+	if buf[1] == '_' {
+		end := indexST(buf)
+		if end < 0 {
+			return 0, false, "", ""
+		}
+		body := string(buf[2:end])
+		if strings.HasPrefix(body, "G") || strings.HasPrefix(body, "g") {
+			return end + 2, true, "kitty", body[1:]
+		}
+		return end + 2, true, "drop", ""
+	}
 	if buf[1] != '[' {
 		return 0, false, "", ""
 	}
@@ -217,6 +277,10 @@ func consumeReply(buf []byte) (n int, ok bool, kind, payload string) {
 				return i + 1, true, "drop", ""
 			case final == 'y' && strings.HasPrefix(body, "?") && strings.HasSuffix(body, "$"):
 				return i + 1, true, "decrpm", body
+			case final == 'S' && strings.HasPrefix(body, "?"):
+				return i + 1, true, "xtsm", body
+			case final == 't' && strings.HasPrefix(body, "6;"):
+				return i + 1, true, "cellpx", body
 			default:
 				return 0, false, "", ""
 			}

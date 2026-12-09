@@ -31,6 +31,9 @@ func GetSize(fd int) (int, int, error) {
 	return 0, 0, fmt.Errorf("%w (%s)", ErrUnsupported, runtime.GOOS)
 }
 
+// PixelSize reports no pixel size on operating systems without a backend.
+func PixelSize(fd int) (int, int) { return 0, 0 }
+
 // PollRead returns ErrUnsupported.
 func PollRead(fd int, buf []byte, timeout time.Duration) (int, error) {
 	return 0, fmt.Errorf("%w (%s)", ErrUnsupported, runtime.GOOS)

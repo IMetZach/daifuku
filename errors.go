@@ -23,4 +23,12 @@ var (
 	// current conhost support the mode. Output that is not a console,
 	// such as a pipe, is left unchanged.
 	ErrNoVirtualTerminal = errors.New("daifuku: virtual terminal processing is not available")
+
+	// ErrNoGraphics is returned by PutImage when the screen has no pixel
+	// protocol. The caller draws with a text blitter instead.
+	ErrNoGraphics = errors.New("daifuku: no pixel graphics protocol")
+
+	// ErrBadImage is returned by PutImage when the pixel buffer is empty,
+	// does not match PixW and PixH, or is larger than the screen will store.
+	ErrBadImage = errors.New("daifuku: image pixel buffer has the wrong size")
 )

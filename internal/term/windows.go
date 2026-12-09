@@ -174,6 +174,10 @@ func (s *State) Restore() error {
 	return err
 }
 
+// PixelSize reports no pixel size. Windows cell pixels come from CSI 16 t
+// when the console answers it, not from the console buffer info.
+func PixelSize(fd int) (int, int) { return 0, 0 }
+
 // GetSize returns the visible window in cells, not the scrollback buffer.
 func GetSize(fd int) (int, int, error) {
 	h := handle(fd)
