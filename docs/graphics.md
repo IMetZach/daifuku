@@ -41,11 +41,11 @@ Every Kitty sequence inside tmux is wrapped:
 ESC P tmux; <sequence with ESC doubled> ESC \
 ```
 
-That requires `set -g allow-passthrough on` (tmux 3.3a or later) and a truecolor outer terminal. A probe that gets no answer leaves graphics off, which is what a tmux without passthrough does. Sixel is not wrapped: tmux 3.3 forwards a Sixel DCS itself, and a wrapper would hide it. OSC 1337 is wrapped.
+That requires `set -g allow-passthrough on` (tmux 3.3a or later) and a truecolor outer terminal. A probe that gets no answer leaves graphics off, which is what a tmux without passthrough does. tmux 3.4 drops a passthrough DCS that arrives in the same read as the enter sequences, so the query is written on its own after a short pause. Sixel is not wrapped: tmux 3.3 forwards a Sixel DCS itself, and a wrapper would hide it. OSC 1337 is wrapped.
 
 GNU screen is not probed and not wrapped. Graphics stay off unless `WithGraphics` names a protocol, and that override is sent raw. Screen does not reliably deliver these sequences.
 
-Sixel is quantized in pure Go to at most 256 colors, or fewer when XTSMGRAPHICS reports a smaller register count. Alpha below 128 is left transparent. There is no delete command. Moving or removing a Sixel or iTerm2 image clears the screen once and redraws, so the old pixels do not stay behind. A change at the same cell rectangle is painted over the old picture.
+Sixel is quantized in pure Go to at most 256 colors, or fewer when XTSMGRAPHICS reports a smaller register count. Alpha below 128 is left transparent. A band ends with `-` and no `$` in front of it; foot keeps only the last band when the carriage return and the next-band command are adjacent. The cursor address and the DCS are separate writes. Foot draws the picture a few pixels wide when they arrive in the same read. There is no delete command. Moving or removing a Sixel or iTerm2 image clears the screen once and redraws, so the old pixels do not stay behind. A change at the same cell rectangle is painted over the old picture.
 
 iTerm2 is a PNG inside `OSC 1337 ; File = inline=1 ; width=<cells> ; height=<cells> ; preserveAspectRatio=0`. The widget has already scaled the bitmap, so the terminal is asked not to preserve aspect again.
 
