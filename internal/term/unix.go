@@ -50,6 +50,16 @@ func GetSize(fd int) (width, height int, err error) {
 	return xterm.GetSize(fd)
 }
 
+// PixelSize returns the window size in pixels from TIOCGWINSZ. A zero
+// result means the terminal did not report pixels; that is not an error.
+func PixelSize(fd int) (width, height int) {
+	wsz, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
+	if err != nil || wsz == nil {
+		return 0, 0
+	}
+	return int(wsz.Xpixel), int(wsz.Ypixel)
+}
+
 // PollRead reads from a blocking fd, waiting up to timeout for data.
 // ErrTimeout means the deadline passed. A zero-byte read is io.EOF.
 // EINTR retries until the deadline so a signal is not mistaken for an

@@ -85,6 +85,37 @@ func (d *Display) Cursor() (x, y int, known bool) {
 	return d.curX, d.curY, d.curKnown
 }
 
+// ForgetCursor marks the hardware cursor unknown. The next flush uses an
+// absolute move. Graphics sequences that park the cursor (Sixel, iTerm2,
+// a Kitty placement) call this so the diff does not assume the old cell.
+func (d *Display) ForgetCursor() {
+	if d == nil {
+		return
+	}
+	d.curKnown = false
+}
+
+// Invalidate forces the next Flush to clear the physical screen before
+// drawing. A Sixel or iTerm2 image has no delete command; clearing is
+// how a move or a removal leaves the old pixels behind.
+func (d *Display) Invalidate() {
+	if d == nil {
+		return
+	}
+	d.invalidate = true
+}
+
+// PlaceExact writes cluster at x, y as one cell and emits its foreground
+// without quantizing it. width is forced to 1: Kitty's placeholder
+// U+10EEEE is one cell on that terminal and two columns in the Unicode
+// width tables.
+func (d *Display) PlaceExact(x, y int, cluster string, fg Color) {
+	if d == nil || cluster == "" {
+		return
+	}
+	d.place(x, y, cluster, 1, Style{FG: fg, exact: true})
+}
+
 // NoteCursor records a cursor move made outside the diff, so the next
 // Flush does not repeat a relative jump from the old position.
 func (d *Display) NoteCursor(x, y int) {
@@ -151,6 +182,7 @@ func (d *Display) place(x, y int, cluster string, w int, st Style) {
 		FG:        st.FG,
 		BG:        st.BG,
 		Width:     w,
+		exact:     st.exact,
 	})
 	for i := 1; i < w; i++ {
 		d.front.set(x+i, y, Cell{Width: 0})

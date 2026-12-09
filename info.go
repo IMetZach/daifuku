@@ -42,6 +42,21 @@ type Info struct {
 	// GraphemeClustering is whether SetString keeps a ZWJ sequence on one
 	// cell. False means each code point is measured on its own.
 	GraphemeClustering bool
+	// Graphics is the pixel protocol Flush will use. GraphicsNone means
+	// text blitters. It is never GraphicsAuto; that value is only an
+	// argument to WithGraphics.
+	Graphics GraphicsProto
+	// GraphicsPassthrough is true when sequences are wrapped for tmux.
+	// The multiplexer needs allow-passthrough on.
+	GraphicsPassthrough bool
+	// GraphicsPlaceholders is true when Kitty images are shown with
+	// U+10EEEE cells instead of a cursor placement. That is the tmux path.
+	GraphicsPlaceholders bool
+	// CellWidthPx and CellHeightPx are one cell in pixels. Both are zero
+	// when the terminal did not report a size. CellPixels then returns
+	// 8 by 16 for scaling.
+	CellWidthPx  int
+	CellHeightPx int
 }
 
 // ColorDirect is the Colors value that means 24-bit color.
@@ -56,21 +71,41 @@ func (s *Screen) Info() Info {
 	defer s.mu.Unlock()
 	p := s.prof
 	return Info{
-		Name:               p.Name,
-		Colors:             p.Colors,
-		BCE:                p.BCE,
-		AltScreen:          p.AltScreen,
-		BracketedPaste:     p.BracketedPaste,
-		Focus:              p.Focus,
-		SyncOutput:         p.SyncOutput,
-		SGRMouse:           p.SGRMouse,
-		MouseEnabled:       p.Mouse == profile.MouseSGR,
-		Italics:            p.Italics,
-		UnderlineStyles:    p.UnderlineStyles,
-		DoubleUnderline:    p.DoubleUnderline,
-		BrightBackground:   p.BrightBackground,
-		QueriesOK:          p.QueriesOK,
-		Monochrome:         p.Monochrome,
-		GraphemeClustering: p.GraphemeClustering,
+		Name:                 p.Name,
+		Colors:               p.Colors,
+		BCE:                  p.BCE,
+		AltScreen:            p.AltScreen,
+		BracketedPaste:       p.BracketedPaste,
+		Focus:                p.Focus,
+		SyncOutput:           p.SyncOutput,
+		SGRMouse:             p.SGRMouse,
+		MouseEnabled:         p.Mouse == profile.MouseSGR,
+		Italics:              p.Italics,
+		UnderlineStyles:      p.UnderlineStyles,
+		DoubleUnderline:      p.DoubleUnderline,
+		BrightBackground:     p.BrightBackground,
+		QueriesOK:            p.QueriesOK,
+		Monochrome:           p.Monochrome,
+		GraphemeClustering:   p.GraphemeClustering,
+		Graphics:             GraphicsProto(p.Graphics),
+		GraphicsPassthrough:  p.Passthrough,
+		GraphicsPlaceholders: p.Placeholders,
+		CellWidthPx:          p.CellPxW,
+		CellHeightPx:         p.CellPxH,
 	}
+}
+
+// CellPixels is the size of one cell in pixels. known is false when the
+// terminal did not report one; w and h are then 8 and 16, which scaling
+// uses as a fallback. A nil screen returns that fallback.
+func (s *Screen) CellPixels() (w, h int, known bool) {
+	if s == nil {
+		return 8, 16, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.prof.CellPxW > 0 && s.prof.CellPxH > 0 {
+		return s.prof.CellPxW, s.prof.CellPxH, true
+	}
+	return 8, 16, false
 }

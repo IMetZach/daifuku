@@ -46,6 +46,12 @@ func sgrStyle(st Style) string {
 }
 
 func sgrFor(st Style, r Render) string {
+	// An exact foreground is a 24-bit image id. Quantizing it would
+	// point the placeholder at a different picture. Attributes still
+	// follow the profile.
+	if st.exact && (st.FG.Kind == ColorRGB || st.BG.Kind == ColorRGB) {
+		r.Colors = 1 << 24
+	}
 	st = downgrade(st, r)
 	parts := make([]string, 0, 8)
 	parts = append(parts, "0")

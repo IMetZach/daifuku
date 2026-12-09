@@ -19,6 +19,8 @@ type config struct {
 	mouseSet     bool
 	grapheme     bool
 	graphemeSet  bool
+	graphics     GraphicsProto
+	graphicsSet  bool
 }
 
 // Option configures Open.
@@ -87,6 +89,57 @@ func WithMouse(mode MouseTracking) Option {
 func WithProfile(name string) Option {
 	return func(c *config) {
 		c.profile = name
+	}
+}
+
+// GraphicsProto selects the pixel protocol Open will use.
+type GraphicsProto int
+
+const (
+	// GraphicsNone leaves pictures to the text blitters. It is also what
+	// Info reports when no protocol was detected.
+	GraphicsNone GraphicsProto = iota
+	// GraphicsKitty is the Kitty graphics protocol: transmit, place,
+	// delete, z-index, and chunked base64. Inside tmux the screen uses
+	// Unicode placeholders and a passthrough wrapper.
+	GraphicsKitty
+	// GraphicsSixel is DEC Sixel with a palette built in pure Go.
+	GraphicsSixel
+	// GraphicsITerm2 is OSC 1337 inline images. WezTerm accepts it too.
+	GraphicsITerm2
+	// GraphicsAuto queries the terminal and otherwise uses the profile.
+	// Omitting WithGraphics does the same thing.
+	GraphicsAuto
+)
+
+// String is the protocol name, for logs and the graphics example.
+func (g GraphicsProto) String() string {
+	switch g {
+	case GraphicsKitty:
+		return "kitty"
+	case GraphicsSixel:
+		return "sixel"
+	case GraphicsITerm2:
+		return "iterm2"
+	case GraphicsAuto:
+		return "auto"
+	default:
+		return "none"
+	}
+}
+
+// WithGraphics forces a pixel protocol or turns pixel graphics off.
+// GraphicsAuto, and omitting the option, query the terminal and fall
+// back to the profile. An explicit value wins over both, the same way
+// WithGraphemeClustering wins over the width probe. Forcing a protocol
+// the terminal does not implement will write sequences it may ignore
+// or print. GNU screen stays on text blitters unless this option names
+// a protocol; that override is not wrapped, and screen does not pass
+// the sequences through reliably.
+func WithGraphics(p GraphicsProto) Option {
+	return func(c *config) {
+		c.graphics = p
+		c.graphicsSet = true
 	}
 }
 
