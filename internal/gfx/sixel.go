@@ -52,8 +52,16 @@ func EncodeSixel(rgba []byte, w, h, maxColors int) ([]byte, error) {
 		b.WriteString(strconv.Itoa(int(c[2]) * 100 / 255))
 	}
 	for band := 0; band*6 < h; band++ {
+		// Colors in one band are separated by '$' (carriage return). The
+		// band ends with '-' and no '$'. Foot keeps only the last band
+		// when a '$' sits immediately before the '-'.
+		type bandColor struct {
+			id   int
+			cols []byte
+		}
+		var used []bandColor
 		for color := range pal {
-			var cols []byte
+			cols := make([]byte, w)
 			any := false
 			for x := 0; x < w; x++ {
 				var bits byte
@@ -67,15 +75,19 @@ func EncodeSixel(rgba []byte, w, h, maxColors int) ([]byte, error) {
 						any = true
 					}
 				}
-				cols = append(cols, 0x3F+bits)
+				cols[x] = 0x3F + bits
 			}
-			if !any {
-				continue
+			if any {
+				used = append(used, bandColor{id: color, cols: cols})
 			}
+		}
+		for i, c := range used {
 			b.WriteByte('#')
-			b.WriteString(strconv.Itoa(color))
-			writeSixelRLE(&b, cols)
-			b.WriteByte('$')
+			b.WriteString(strconv.Itoa(c.id))
+			writeSixelRLE(&b, c.cols)
+			if i+1 < len(used) {
+				b.WriteByte('$')
+			}
 		}
 		b.WriteByte('-')
 	}

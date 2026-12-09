@@ -313,7 +313,7 @@ func (s *Screen) markInlineUnsent() {
 
 // emitGraphics writes protocol bytes for pictures that changed. It reports
 // whether the hardware cursor was moved. Kitty replies are suppressed (q=2).
-func (s *Screen) emitGraphics(buf *bytes.Buffer) bool {
+func (s *Screen) emitGraphics(buf, inline *bytes.Buffer) bool {
 	if s.prof.Graphics == profile.GraphicsNone || len(s.images.slots) == 0 {
 		return false
 	}
@@ -373,10 +373,11 @@ func (s *Screen) emitGraphics(buf *bytes.Buffer) bool {
 				}
 				seq, err := gfx.EncodeSixel(sl.pixels, sl.pixW, sl.pixH, colors)
 				if err == nil {
+					// CUP stays in the cell update. The DCS is written by
+					// itself afterwards. Foot draws a few pixels wide when
+					// the cursor move and the Sixel share one read.
 					buf.WriteString(caps.CUP(y+1, x+1))
-					// Sixel is not wrapped. tmux 3.3 and later forward the
-					// DCS themselves; wrapping it hides it from that path.
-					s.writeGfx(buf, seq, false)
+					s.writeGfx(inline, seq, false)
 					moved = true
 				}
 			}
@@ -385,7 +386,7 @@ func (s *Screen) emitGraphics(buf *bytes.Buffer) bool {
 				pngBytes, err := rgbaPNG(sl.pixels, sl.pixW, sl.pixH)
 				if err == nil {
 					buf.WriteString(caps.CUP(y+1, x+1))
-					s.writeGfx(buf, gfx.EncodeITerm(pngBytes, cols, rows, false), true)
+					s.writeGfx(inline, gfx.EncodeITerm(pngBytes, cols, rows, false), true)
 					moved = true
 				}
 			}
