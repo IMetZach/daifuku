@@ -1565,11 +1565,86 @@ def run_one(kind):
     return rep
 
 
-def run_graphics():
-    """Place a picture in kitty, wezterm, foot, and sixel xterm.
+def count_pixels(path):
+    """Count near-red and near-blue pixels in a screenshot."""
+    result = subprocess.run(
+        ["convert", str(path), "-depth", "8", "rgb:-"],
+        capture_output=True,
+        timeout=20,
+    )
+    raw = result.stdout
+    red = blue = 0
+    for i in range(0, len(raw) - 2, 3):
+        r, g, b = raw[i], raw[i + 1], raw[i + 2]
+        if r > 180 and g < 70 and b < 70:
+            red += 1
+        if b > 180 and r < 70 and g < 70:
+            blue += 1
+    return red, blue
 
-    This does not reuse the full example tour. It runs `probe graphics`,
-    which lets daifuku query the terminal and write one JSON record.
+
+def grab_window(window, dest):
+    env = child_env()
+    try:
+        result = subprocess.run(
+            ["import", "-window", str(window), str(dest)],
+            env=env,
+            capture_output=True,
+            timeout=5,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return result.returncode == 0 and Path(dest).exists() and Path(dest).stat().st_size > 32
+
+
+def candidate_windows(wid):
+    ids = []
+    if wid:
+        ids.append(str(wid))
+    for args in (["--class", "weston"], ["--name", "weston"], ["--name", "daifuku-matrix"]):
+        found = run(["xdotool", "search", *args])
+        for item in found.stdout.split():
+            if item not in ids:
+                ids.append(item)
+    ids.append("root")
+    return ids
+
+
+def shot_best(wid, dest):
+    """Grab the window that contains the most red. Weston has more than one
+    X window, and import can hang on a stale id.
+    """
+    best = None
+    best_red = -1
+    tmp = Path(str(dest) + ".try.png")
+    for window in candidate_windows(wid):
+        if not grab_window(window, tmp):
+            continue
+        red, _blue = count_pixels(tmp)
+        if red > best_red:
+            best_red = red
+            tmp.replace(dest)
+            best = window
+        elif tmp.exists():
+            tmp.unlink()
+    return best is not None
+
+
+def judge_graphics(report, red, blue):
+    """image: a placed picture is a red rectangle. fallback: half blocks are red and blue."""
+    graphics = (report or {}).get("graphics", "")
+    if graphics and graphics != "none":
+        ok = red >= 800 and blue < 400
+        detail = f"image red={red} blue={blue}"
+        return ok, detail
+    ok = red >= 150 and blue >= 150
+    detail = f"fallback red={red} blue={blue}"
+    return ok, detail
+
+
+def run_graphics():
+    """Place a picture and screenshot kitty, wezterm, foot, sixel xterm,
+    alacritty, screen, and kitty-under-tmux with passthrough on and off.
     """
     ensure_display()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -1587,48 +1662,189 @@ def run_graphics():
             print(built.stderr)
             return 1
     records = []
-    targets = [
-        ("kitty", ["kitty", "--version"]),
-        ("wezterm", ["wezterm", "--version"]),
-        ("foot", ["foot", "--version"]),
-        ("xterm", ["xterm", "-version"]),
-    ]
-    for kind, version_cmd in targets:
+
+    def finish(kind, version, report, wid):
+        png = OUT / f"graphics-{kind}.png"
+        shot = shot_best(wid, png)
+        red = blue = 0
+        if shot:
+            red, blue = count_pixels(png)
+            art = Path("/opt/cursor/artifacts")
+            art.mkdir(parents=True, exist_ok=True)
+            (art / png.name).write_bytes(png.read_bytes())
+        pixels_ok, detail = judge_graphics(report, red, blue) if report else (False, "no report")
+        want = {
+            "kitty": "kitty",
+            "wezterm": "kitty",
+            "foot": "sixel",
+            "xterm": "sixel",
+            "alacritty": "none",
+            "screen": "none",
+            "tmux-on": "kitty",
+            "tmux-off": "none",
+        }.get(kind)
+        detected = (report or {}).get("graphics")
+        proto_ok = detected == want
+        if kind == "tmux-on" and report:
+            proto_ok = proto_ok and report.get("passthrough") and report.get("placeholders")
+        rec = {
+            "name": kind,
+            "installed": True,
+            "version": version,
+            "report": report,
+            "screenshot": str(png) if shot else "",
+            "red": red,
+            "blue": blue,
+            "pixels": detail,
+            "protocol_ok": proto_ok,
+            "pixels_ok": pixels_ok,
+            "pass": bool(proto_ok and pixels_ok and report),
+        }
+        if report is None:
+            rec["error"] = "probe did not write a report"
+            rec["pass"] = False
+        records.append(rec)
+        print(
+            f"{kind}: {'PASS' if rec['pass'] else 'FAIL'} protocol={detected} {detail}",
+            flush=True,
+        )
+
+    def via_driver(kind, version_cmd, prep=None):
         if shutil.which(version_cmd[0]) is None:
-            records.append({"name": kind, "installed": False})
+            records.append({"name": kind, "installed": False, "pass": False})
             print(f"{kind}: not installed")
-            continue
+            return
         out = OUT / f"graphics-{kind}.json"
-        if out.exists():
-            out.unlink()
+        out.unlink(missing_ok=True)
         ver = run(version_cmd, timeout=10)
         version = (ver.stdout or ver.stderr).strip().splitlines()
         version = version[0] if version else ""
-        cls = DRIVERS[kind]
+        cls = DRIVERS[kind if kind != "screen" else "xterm"]
         drv = cls()
-        argv = [probe, "graphics", str(out)]
-        if kind == "xterm":
-            drv.xterm_extra = ("-ti", "vt340")
+        if prep:
+            prep(drv)
         print(f"graphics {kind} ({version})", flush=True)
+        report = None
+        wid = None
         try:
-            drv.start(argv)
-            deadline = time.time() + 8
-            while time.time() < deadline and not out.exists():
-                time.sleep(0.1)
-            rec = {"name": kind, "installed": True, "version": version}
-            if out.exists():
-                rec["report"] = json.loads(out.read_text())
+            if kind == "screen":
+                launch_screen(drv, probe, out)
             else:
-                rec["error"] = "probe did not write a report"
-            records.append(rec)
+                drv.start([probe, "graphics", str(out)])
+            deadline = time.time() + 12
+            while time.time() < deadline and not out.exists():
+                time.sleep(0.05)
+            time.sleep(0.4)
+            wid = getattr(drv, "wid", None)
+            if out.exists():
+                report = json.loads(out.read_text())
+            finish(kind, version, report, wid)
         except Exception as exc:
-            records.append({"name": kind, "installed": True, "version": version, "error": str(exc)})
+            records.append({"name": kind, "installed": True, "version": version, "error": str(exc), "pass": False})
+            print(f"{kind}: FAIL {exc}", flush=True)
         finally:
             drv.close()
+
+    def launch_screen(drv, probe_bin, out):
+        # Screen has no pixel protocol. Run it inside xterm so the half-block
+        # fallback is actually painted, and do not ask xterm for vt340: the
+        # inner TERM is screen either way.
+        drv.xterm_extra = ()
+        rc = drv.art / "screenrc"
+        rc.write_text("startup_message off\n")
+        drv.start(["screen", "-U", "-c", str(rc), probe_bin, "graphics", str(out)])
+
+    via_driver("kitty", ["kitty", "--version"])
+    via_driver("wezterm", ["wezterm", "--version"])
+    via_driver("foot", ["foot", "--version"])
+    via_driver("xterm", ["xterm", "-version"], prep=lambda drv: setattr(drv, "xterm_extra", ("-ti", "vt340")))
+    via_driver("alacritty", ["alacritty", "--version"])
+    via_driver("screen", ["screen", "--version"])
+    run_tmux_graphics(probe, True, records, finish)
+    run_tmux_graphics(probe, False, records, finish)
     summary = OUT / "graphics.json"
     summary.write_text(json.dumps(records, indent=2) + "\n")
     print(summary)
-    return 0
+    return 0 if records and all(r.get("pass") for r in records) else 1
+
+
+def run_tmux_graphics(probe, passthrough, records, finish):
+    """Kitty as the outer terminal, tmux 3.4 inside, passthrough on or off."""
+    kind = "tmux-on" if passthrough else "tmux-off"
+    if shutil.which("kitty") is None or not Path("/usr/bin/tmux").exists():
+        records.append({"name": kind, "installed": False, "pass": False})
+        print(f"{kind}: not installed")
+        return
+    out = OUT / f"graphics-{kind}.json"
+    out.unlink(missing_ok=True)
+    conf = HOME / f"{kind}.conf"
+    lines = [
+        "set -g default-terminal tmux-256color",
+        "set -g status off",
+        "set -g escape-time 10",
+        "set -g focus-events on",
+        "set -as terminal-overrides ',*:RGB'",
+        "set -g allow-passthrough " + ("on" if passthrough else "off"),
+        "",
+    ]
+    conf.write_text("\n".join(lines))
+    env = child_env()
+    proc = subprocess.Popen(
+        [
+            "kitty",
+            "--config",
+            "NONE",
+            "-o",
+            "font_family=DejaVu Sans Mono",
+            "-o",
+            "font_size=12",
+            "-o",
+            "confirm_os_window_close=0",
+            "-o",
+            "enable_audio_bell=no",
+            "-o",
+            "background=#000000",
+            "-T",
+            kind,
+            "-e",
+            "/usr/bin/tmux",
+            "-L",
+            kind,
+            "-f",
+            str(conf),
+            "new-session",
+            probe,
+            "graphics",
+            str(out),
+        ],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    print(f"graphics {kind}", flush=True)
+    report = None
+    wid = None
+    try:
+        deadline = time.time() + 12
+        while time.time() < deadline and not out.exists():
+            if proc.poll() is not None:
+                break
+            time.sleep(0.05)
+        time.sleep(0.5)
+        found = run(["xdotool", "search", "--name", kind])
+        ids = found.stdout.split()
+        wid = ids[-1] if ids else None
+        if out.exists():
+            report = json.loads(out.read_text())
+        ver = run(["/usr/bin/tmux", "-V"]).stdout.strip()
+        finish(kind, ver + " outer kitty 0.32.2", report, wid)
+    except Exception as exc:
+        records.append({"name": kind, "installed": True, "error": str(exc), "pass": False})
+        print(f"{kind}: FAIL {exc}", flush=True)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        subprocess.run(["/usr/bin/tmux", "-L", kind, "kill-server"], capture_output=True)
 
 
 def main():

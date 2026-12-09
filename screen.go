@@ -207,8 +207,11 @@ func Open(opts ...Option) (*Screen, error) {
 	}
 	// tmux is not identity-probed. A passthrough graphics query still
 	// runs, and silence leaves pictures off. Screen is not queried.
+	// The query has to be its own write. tmux 3.4 drops a passthrough
+	// DCS that arrives in the same read as the enter sequences.
 	graphicsOff := cfg.graphicsSet && cfg.graphics == GraphicsNone
 	if cfg.manage && s.prof.Name == "tmux" && !graphicsOff && budget > 0 && s.fd >= 0 {
+		time.Sleep(40 * time.Millisecond)
 		replies, preload, err := profile.ProbePassthrough(s.fd, writeQuery, budget)
 		if err == nil {
 			s.prof = profile.ApplyGraphics(s.prof, replies)
@@ -340,15 +343,37 @@ func (s *Screen) Flush() error {
 	if err := s.engine.Flush(&buf); err != nil {
 		return err
 	}
-	if s.emitGraphics(&buf) {
+	// Kitty sequences stay inside the synchronized-output bracket with the
+	// cells they belong to. Sixel and iTerm2 go out in a later write. Foot
+	// draws the picture a few pixels wide when the cursor address and the
+	// Sixel DCS arrive in the same read.
+	var inline bytes.Buffer
+	moved := s.emitGraphics(&buf, &inline)
+	s.parkCursor(&buf)
+	// A graphics sequence moves the hardware cursor after the diff's idea
+	// of where it is. Forget that idea so the next frame uses an absolute
+	// move. Doing it after parkCursor keeps a shown cursor from being
+	// recorded at a cell the picture then leaves.
+	if moved || inline.Len() > 0 {
 		s.engine.ForgetCursor()
 	}
-	s.parkCursor(&buf)
 	frame := s.prof.WrapSync(buf.String())
-	if frame == "" {
+	if frame == "" && inline.Len() == 0 {
 		return nil
 	}
-	return writeAll(s.out, frame)
+	if frame != "" {
+		if err := writeAll(s.out, frame); err != nil {
+			return err
+		}
+	}
+	if inline.Len() == 0 {
+		return nil
+	}
+	// Foot's Sixel parser corrupts the width when the DCS is in the same
+	// read as the CUP in front of it. The pause keeps the two writes from
+	// coalescing in the pty buffer.
+	time.Sleep(15 * time.Millisecond)
+	return writeAll(s.out, inline.String())
 }
 
 // SetCursor shows the hardware cursor and, on the next Flush, parks it at

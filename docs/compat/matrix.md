@@ -433,6 +433,61 @@ Notes for this table:
   tables daifuku uses for ordinary text. Placeholder cells are stored as
   width 1. A tmux that measures that scalar as two columns will drift.
 
+## Live check, 2026-12-09
+
+The tables above are still a reading of published descriptions. This section
+is a run of `tools/terminal-matrix` on one Linux VM, with Xvfb on display
+`:99` and weston 13 (X11 backend, pixman) for foot. The graphics probe draws
+a solid red 64×32 image at cell (2, 2) when a protocol is selected, and a
+red-on-blue `▀` block when it is not. A picture counts only when a screenshot
+of the X or Wayland window contains a red rectangle (at least 800 red pixels
+and fewer than 400 blue). A fallback counts when the same grab is both red
+and blue (at least 150 of each).
+
+Installed terminals, matching the earlier matrix run:
+
+| Program | Version |
+| --- | --- |
+| tmux | 3.4 (`/usr/bin/tmux`) |
+| GNU screen | 4.09.01 (GNU) 20-Aug-23 |
+| xterm | XTerm(390), graphics pass with `-ti vt340` |
+| kitty | 0.32.2 |
+| Alacritty | 0.13.2 |
+| WezTerm | 20240203-110809-5046fc22 (upstream AppImage) |
+| foot | 1.16.2 |
+
+`python3 tools/terminal-matrix/run_matrix.py graphics` passed on every row:
+
+| Terminal | Protocol reported | What the screenshot showed | Result |
+| --- | --- | --- | --- |
+| kitty | kitty, direct place | 11200 red pixels, 0 blue | pass |
+| WezTerm | kitty, direct place | 11400 red, 0 blue | pass |
+| foot | sixel | 2048 red, 0 blue (the 64×32 bitmap) | pass |
+| xterm `-ti vt340` | sixel | 2073 red, 30 blue (edge pixels) | pass |
+| Alacritty | none | half-block fallback, 8408 red and 7560 blue | pass |
+| GNU screen | none | half-block fallback, 7609 red and 8430 blue | pass |
+| kitty inside tmux, `allow-passthrough on` | kitty, passthrough, placeholders | 4996 red, 0 blue | pass |
+| kitty inside tmux, `allow-passthrough off` | none | half-block fallback, 8400 red and 7560 blue | pass |
+
+Screen ran inside xterm without `-ti vt340`, so the fallback cells were
+ordinary half blocks. tmux used `default-terminal tmux-256color` and
+`terminal-overrides ,*:RGB`. With passthrough off, the Kitty query got no
+answer and the probe drew the text fallback. iTerm2, Windows Terminal,
+Konsole, mintty, VTE, the Linux console, and Apple Terminal were not in
+this run.
+
+The same VM then ran the existing matrix (hello, keys, unicode, showcase,
+paint, split, demo, mouse, color, and alternate screen) on tmux, screen,
+xterm, kitty, Alacritty, WezTerm, and foot. Every check passed.
+
+Two encoder and probe fixes came out of the failed rows of the first
+graphics pass. tmux 3.4 drops a passthrough DCS that arrives in the same
+read as the enter sequences, so the Kitty query is written after a short
+pause. Foot 1.16.2 draws a Sixel a few pixels wide when the cursor address
+and the DCS share one read, and it keeps only the last band when `$` sits
+immediately before `-`. The cursor address and the DCS are now separate
+writes, and a band ends with `-` alone.
+
 ## Source dates that bound the table
 
 | Source | Date used |

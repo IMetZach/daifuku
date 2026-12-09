@@ -201,7 +201,10 @@ type graphicsReport struct {
 	CellH        int    `json:"cell_height_px"`
 	CellKnown    bool   `json:"cell_known"`
 	Placed       bool   `json:"placed"`
-	Err          string `json:"err,omitempty"`
+	// Fallback is true when the probe drew half-block text because no
+	// pixel protocol was selected.
+	Fallback bool   `json:"fallback"`
+	Err      string `json:"err,omitempty"`
 }
 
 func runGraphics(path string) error {
@@ -222,21 +225,41 @@ func runGraphics(path string) error {
 		CellKnown:    known,
 	}
 	if info.Graphics != daifuku.GraphicsNone {
-		pix := bytes.Repeat([]byte{255, 0, 0, 255}, 8*6)
+		// A solid red rectangle large enough to see in a screenshot.
+		const pw, ph = 64, 32
+		pix := bytes.Repeat([]byte{255, 0, 0, 255}, pw*ph)
 		_, err := scr.Root().PutImage(daifuku.Image{
-			X: 1, Y: 1, Columns: 4, Rows: 3,
-			PixW: 8, PixH: 6, Pixels: pix,
+			X: 2, Y: 2, Columns: 10, Rows: 6,
+			PixW: pw, PixH: ph, Pixels: pix,
 		})
 		if err != nil {
 			rec.Err = err.Error()
-		} else if err := scr.Flush(); err != nil {
-			rec.Err = err.Error()
 		} else {
 			rec.Placed = true
-			time.Sleep(300 * time.Millisecond)
+		}
+	} else {
+		// Half blocks: red over blue. A screenshot of a text fallback
+		// has both colors. A placed image is red only.
+		st := daifuku.Style{}.WithFG(daifuku.RGB(255, 0, 0)).WithBG(daifuku.RGB(0, 0, 255))
+		for y := 2; y < 8; y++ {
+			for x := 2; x < 16; x++ {
+				scr.SetCell(x, y, '▀', st)
+			}
+		}
+		rec.Fallback = true
+	}
+	if rec.Err == "" {
+		if err := scr.Flush(); err != nil {
+			rec.Err = err.Error()
+			rec.Placed = false
 		}
 	}
-	return writeGraphics(path, rec)
+	if err := writeGraphics(path, rec); err != nil {
+		return err
+	}
+	// Stay up so the matrix can screenshot the window before Close.
+	time.Sleep(8 * time.Second)
+	return nil
 }
 
 func writeGraphics(path string, rec graphicsReport) error {

@@ -110,7 +110,7 @@ func TestPutImageSixelAndITerm(t *testing.T) {
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\x1bPq\"1;1;1;1#0;2;100;0;0#0@$-\x1b\\") {
+	if !strings.Contains(out.String(), "\x1bPq\"1;1;1;1#0;2;100;0;0#0@-\x1b\\") {
 		t.Fatalf("sixel missing in %q", out.String())
 	}
 
