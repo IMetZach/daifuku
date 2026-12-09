@@ -16,6 +16,7 @@ Widgets are not part of this package. They live in [`github.com/IMetZach/daifuku
 | `WithMouse(MouseAny)` | Also motion with no button. |
 | `WithMouse(MouseOff)` | Same as omitting `WithMouse`. |
 | `WithProfile(name)` | Force a capability row. Unknown names are ignored. |
+| `WithGraphics(p)` | Force Kitty, Sixel, iTerm2, or text. `GraphicsAuto` queries, then uses the profile. |
 | `WithQueryTimeout(d)` | Cap identity queries. Zero disables them. |
 | `WithSize(w, h)` | Skip the size probe. A later resize still applies on a real terminal. |
 | `WithInput`, `WithOutput` | Replace stdin and stdout. Input must be an `*os.File`. |
@@ -70,6 +71,12 @@ Every value on `Events` implements `Event`.
 `MouseAction` is `MousePress`, `MouseRelease`, `MouseDrag`, `MouseMove`, or `MouseWheel`. `MouseButton` includes `ButtonLeft`, `ButtonMiddle`, `ButtonRight`, `ButtonNone`, and the four wheel directions.
 
 `ModShift`, `ModAlt`, and `ModCtrl` are the modifier bits. Key codes run from `KeyRune` and `KeyEnter` through the arrows, editing keys, and `KeyF1`–`KeyF12`.
+
+## Graphics
+
+`WithGraphics` overrides detection the way `WithGraphemeClustering` overrides width. `Info.Graphics` is the resolved protocol. `CellPixels` is the cell size in pixels, or 8×16 when the terminal did not report one.
+
+`Plane.PutImage` copies an RGBA buffer and a cell rectangle. `Flush` transmits it after the text diff. `DeleteImage` drops one picture; `DeleteImages` drops them all. `Close` deletes Kitty images it transmitted. The wire format, tmux placeholders, and Sixel quantization are in [Graphics](graphics.md). Widgets that draw pictures (`Visual`, pixel plots) call `PutImage` themselves.
 
 ## What is not in the API
 

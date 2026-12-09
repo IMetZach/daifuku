@@ -18,7 +18,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: probe width <out.json> | probe fill")
+		fmt.Fprintln(os.Stderr, "usage: probe width <out.json> | probe fill | probe graphics <out.json>")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -34,6 +34,15 @@ func main() {
 	case "fill":
 		if err := runFill(); err != nil {
 			fmt.Fprintf(os.Stderr, "fill: %v\n", err)
+			os.Exit(1)
+		}
+	case "graphics":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: probe graphics <out.json>")
+			os.Exit(2)
+		}
+		if err := runGraphics(os.Args[2]); err != nil {
+			fmt.Fprintf(os.Stderr, "graphics: %v\n", err)
 			os.Exit(1)
 		}
 	case "decode":
@@ -181,6 +190,62 @@ func parseCPR(buf []byte) (int, bool) {
 		return 0, false
 	}
 	return col, true
+}
+
+type graphicsReport struct {
+	Name         string `json:"name"`
+	Graphics     string `json:"graphics"`
+	Passthrough  bool   `json:"passthrough"`
+	Placeholders bool   `json:"placeholders"`
+	CellW        int    `json:"cell_width_px"`
+	CellH        int    `json:"cell_height_px"`
+	CellKnown    bool   `json:"cell_known"`
+	Placed       bool   `json:"placed"`
+	Err          string `json:"err,omitempty"`
+}
+
+func runGraphics(path string) error {
+	scr, err := daifuku.Open()
+	if err != nil {
+		return writeGraphics(path, graphicsReport{Err: err.Error()})
+	}
+	defer scr.Close()
+	info := scr.Info()
+	cw, ch, known := scr.CellPixels()
+	rec := graphicsReport{
+		Name:         info.Name,
+		Graphics:     info.Graphics.String(),
+		Passthrough:  info.GraphicsPassthrough,
+		Placeholders: info.GraphicsPlaceholders,
+		CellW:        cw,
+		CellH:        ch,
+		CellKnown:    known,
+	}
+	if info.Graphics != daifuku.GraphicsNone {
+		pix := bytes.Repeat([]byte{255, 0, 0, 255}, 8*6)
+		_, err := scr.Root().PutImage(daifuku.Image{
+			X: 1, Y: 1, Columns: 4, Rows: 3,
+			PixW: 8, PixH: 6, Pixels: pix,
+		})
+		if err != nil {
+			rec.Err = err.Error()
+		} else if err := scr.Flush(); err != nil {
+			rec.Err = err.Error()
+		} else {
+			rec.Placed = true
+			time.Sleep(300 * time.Millisecond)
+		}
+	}
+	return writeGraphics(path, rec)
+}
+
+func writeGraphics(path string, rec graphicsReport) error {
+	b, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	return os.WriteFile(path, b, 0o644)
 }
 
 func runFill() error {

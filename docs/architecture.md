@@ -150,8 +150,11 @@ Direct dependencies:
 - `golang.org/x/term` — `MakeRaw`, `Restore`, `IsTerminal`, `GetSize` on Unix. This is the maintained form of the old `syscall` terminal helpers.
 - `golang.org/x/sys/unix` — `poll` and, on the test path, pty ioctls.
 - `golang.org/x/sys/windows` — console modes, code pages, and waits. A few calls that package does not wrap (ReadConsoleInput, the control handler) go through `NewLazySystemDLL`. No cgo.
+- `golang.org/x/image` — WebP, BMP, and TIFF in `widgets` only. BSD-3-Clause. PNG, JPEG, and GIF stay in the standard library. The core does not import it.
 
 Cgo stays off so a program that imports daifuku does not grow a C toolchain requirement.
+
+`internal/gfx` encodes Kitty graphics, Sixel, and iTerm2 OSC 1337, and parses the replies used at startup. It does not write to the terminal. `Flush` appends those bytes after the cell diff. Placeholder cells are ordinary clusters with an exact 24-bit foreground so the image id is not quantized. Sixel quantization is pure Go. There is no ffmpeg and no cgo on this path.
 
 ## Windows
 

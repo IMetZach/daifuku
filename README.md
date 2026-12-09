@@ -4,11 +4,12 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Status
 
-**Phase 3.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack, clip, and pass undrawn cells through, then flatten into the same cell diff. The API can still change.
+**Phase 3.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack, clip, and pass undrawn cells through, then flatten into the same cell diff. Kitty graphics, Sixel, and iTerm2 inline images are optional on top of that diff; without a protocol, pictures use text blitters. The API can still change.
 
 - [Getting started](docs/getting-started.md)
 - [API overview](docs/api.md) (godoc is the detailed reference)
-- [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess)
+- [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess, pictures)
+- [Graphics](docs/graphics.md) (Kitty, Sixel, iTerm2, text blitters)
 - [Compatibility](docs/compatibility.md)
 - [Architecture](docs/architecture.md)
 
@@ -32,6 +33,12 @@ go run ./examples/demo
 `demo` is the tour: a mochi, stacked planes you can move, mouse painting, a Unicode table, and a side panel with the detected profile and a live event log. It calls `WithMouse(MouseButtons)`. `Open` alone does not enable mouse tracking.
 
 `widgets` tours the companion widget set: menu, selectors, reel, tree, tabs, progress bar, plots, reader, and a subprocess plane. `[` and `]` change pages.
+
+`graphics` draws a picture with the detected pixel protocol, or a text blitter when the terminal has none. An image path is decoded in-process. A video path is decoded only when `ffmpeg` is on `PATH`; that binary is not linked.
+
+```bash
+go run ./examples/graphics
+```
 
 ```bash
 go run ./examples/widgets
@@ -86,13 +93,14 @@ The public API is this module root: `Open`, `Screen`, styles, keys, and events. 
 | Package | Role |
 | --- | --- |
 | `daifuku` | Screen, planes, events, styles, keys |
-| `widgets` | Menu, selectors, reel, tree, tabs, progress bar, plots, reader, file and subprocess planes. The core does not import this package. |
+| `widgets` | Menu, selectors, reel, tree, tabs, progress bar, plots, reader, pictures, file and subprocess planes. The core does not import this package. |
 | `internal/term` | Raw mode, window size, timed reads |
 | `internal/caps` | xterm/DEC sequences; the seam for terminfo later |
 | `internal/cell` | Cell grid and diff |
 | `internal/plane` | Z-order, clipping, and the compositor |
 | `internal/input` | Keys, SGR mouse, paste, and focus |
 | `internal/profile` | Capability table |
+| `internal/gfx` | Kitty, Sixel, and iTerm2 bytes. Not imported by programs. |
 | `internal/width` | Unicode 15.0.0 column width (grapheme clusters) |
 
 ## License

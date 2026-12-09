@@ -12,7 +12,7 @@ This is the user-facing summary of how daifuku treats terminals. The research no
 4. `TERM_PROGRAM` (`Apple_Terminal`, `iTerm.app`, `WezTerm`, `mintty`) and `WT_SESSION`.
 5. `TERM`. `xterm-256color` is 256 colors, not proof of truecolor. `COLORTERM=truecolor` upgrades only the unknown row, and only to semicolon RGB.
 
-`Screen.Info` is the row that won.
+`Screen.Info` is the row that won. `Info.Graphics` is the pixel protocol, chosen by `WithGraphics`, then the graphics queries in that same budget (Kitty `a=q`, a placeholder feature query, XTSMGRAPHICS, CSI 16 t, and DA1 feature 4), then the profile. Details, tmux passthrough, and the text fallbacks are in [Graphics](graphics.md).
 
 Identity queries (XTVERSION, XTGETTCAP, DA1, DA2, DA3) and a DECRQM for mode 2027 run only when the row allows them, in one write, with an 80ms budget (`WithQueryTimeout`). Screen, tmux, the Linux console, and Apple Terminal are not queried. Silence never downgrades a row. A late reply is ignored. A mode-2027 reply of set or permanently set turns grapheme clustering on. Reset, permanently reset, "not recognized", and silence leave the profile default.
 
@@ -56,6 +56,14 @@ If virtual-terminal input is unavailable, key and mouse records are translated i
 
 `Open` returns `ErrNoVirtualTerminal` when the console output handle exists and refuses virtual-terminal processing. There is no second renderer for legacy consoles: the diff is escape sequences, and showing those bytes as text is worse than a clear error. Windows 10 version 1511 is when that processing shipped. Piped output is not a console, so it does not raise this error.
 
+## Graphics
+
+Pictures use Kitty graphics, Sixel, or iTerm2 OSC 1337. The choice and the wire format are in [Graphics](graphics.md). The literature is in [docs/compat/matrix.md](compat/matrix.md).
+
+Silent defaults: kitty and WezTerm use Kitty; iTerm2 uses OSC 1337; foot, Konsole, and mintty use Sixel; everyone else uses text until a query says otherwise. `WithGraphics` wins over the query and the profile, the same way `WithGraphemeClustering` wins over the width probe.
+
+tmux wraps Kitty and OSC 1337 for `allow-passthrough` and uses Unicode placeholders for Kitty, so a pane redraw keeps the picture. Sixel is left for tmux's own Sixel forwarding (3.3+). GNU screen is not wrapped and stays on text unless `WithGraphics` forces a protocol. Cell size comes from `TIOCGWINSZ` or CSI 16 t. Unknown cells are treated as 8×16 for scaling.
+
 ## Known limitations
 
 - One `Screen` per process. Signal handlers and the console control handler are process-wide.
@@ -65,6 +73,9 @@ If virtual-terminal input is unavailable, key and mouse records are translated i
 - No cursor-position probe in the library itself. The matrix in `docs/compat/` is still a literature review. Two cells were changed from a live run: GNU screen does not bracket pastes, and ZWJ width follows the clustering mode above.
 - Synchronized output (mode 2026) wraps a frame only for profiles that list it.
 - The hardware cursor is hidden until `SetCursor`. The diff's own cursor and the parked cursor are the same cell after a flush that shows it.
+- GNU screen does not get a graphics passthrough. A `WithGraphics` override on that row is sent raw and is not reliable.
+- Kitty animation frames (`a=f`) are not sent. An animation is a series of still images the application steps.
+- No bundled video decoder. `examples/graphics` can shell out to ffmpeg when that binary is on `PATH`.
 
 ## Trying it on a real terminal
 

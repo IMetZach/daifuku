@@ -19,7 +19,8 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | `Tree` | nctree | Outline. Right expands or steps in. Left collapses or steps out. `/` searches. `n` and `N` walk matches. |
 | `Tabbed` | nctabbed | Header row and one content plane. Draw keeps the selected header on screen. |
 | `Progbar` | ncprogbar | A fraction from 0 to 1, horizontal or vertical, from either end. Partial cells use block glyphs. |
-| `Plot`, `IntPlot` | ncdplot, ncuplot | Float and int64 samples. `BlitterEighth`, `BlitterHalf`, `BlitterQuad`, and `BlitterBraille`. Bars, or a line where the blitter can place a mark that is not stuck to the bottom of the cell. |
+| `Plot`, `IntPlot` | ncdplot, ncuplot | Float and int64 samples. Eighths, halves, quadrants, sextants, braille, and a pixel blitter. Bars, or a line where the blitter can place a mark that is not stuck to the bottom of the cell. |
+| `Visual` | ncvisual | A picture on a plane. PNG, JPEG, GIF, WebP, BMP, and TIFF. Pixel protocol when the screen has one, otherwise half, quadrant, sextant, or braille. GIF and video advance only when the application calls `Step`. |
 | `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. |
 | `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process's combined stdout and stderr, into the plane. `os/exec` and `os.File` cover Unix and Windows, so there is no build tag. |
 
@@ -37,12 +38,13 @@ Mouse handling is opt-in, because tracking is opt-in on `Open`. `Offer` ignores 
 
 These are documented next to the widgets and are not widgets:
 
-- **ncvisual** (`notcurses_visual(3)`). Images and video. Daifuku has no Sixel or Kitty graphics protocol, and notcurses does not list visuals in the widget section.
 - **notcurses_fade(3)**. A transition between frames, not a widget.
 - **ncdirect** (`notcurses_direct(3)`). Direct-mode output for programs that are not full-screen. Daifuku's `Screen` is the rendered mode.
 - **nctablet**. A row of an ncreel. `Tablet` is part of `Reel`, not a second package.
 
-Plot pixel blitters (Sixel, Kitty, and the sextant 3×2 set) are not implemented. Eighths, halves, quadrants, and braille are the text blitters. Eighths cannot draw a dot with empty space under it, so a line plot on that blitter is drawn as bars.
+`Visual` is the ncvisual role. It is not a video player. `FrameSource` is the seam for an external decoder. The library does not link ffmpeg. The wire protocols, tmux, and the scale modes are in [Graphics](graphics.md).
+
+Eighths cannot draw a dot with empty space under them, so a line plot on that blitter is drawn as bars. Sextants and the pixel blitter can. `BlitterPixel` uses the screen protocol and falls back to sextants.
 
 ## A menu on a plane
 
