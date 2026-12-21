@@ -16,11 +16,13 @@ func (s *Screen) startSignals() {
 	s.sigs = make(chan os.Signal, 4)
 	signal.Notify(s.sigs, syscall.SIGWINCH, syscall.SIGINT, syscall.SIGTERM)
 	s.wg.Add(1)
+	s.signalsWG.Add(1)
 	go s.watchSignals()
 }
 
 func (s *Screen) watchSignals() {
 	defer s.wg.Done()
+	defer s.signalsWG.Done()
 	defer s.recoverRestore()
 	defer signal.Stop(s.sigs)
 	for {

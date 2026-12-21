@@ -15,11 +15,13 @@ import (
 // still delivered when a host sends it.
 func (s *Screen) startSignals() {
 	s.wg.Add(1)
+	s.signalsWG.Add(1)
 	go s.watchConsole()
 }
 
 func (s *Screen) watchConsole() {
 	defer s.wg.Done()
+	defer s.signalsWG.Done()
 	defer s.recoverRestore()
 	ch := make(chan term.ConsoleSignal, 4)
 	stop := term.NotifyConsole(ch)

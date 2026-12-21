@@ -27,6 +27,8 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	case "signal":
 		os.Exit(ptyChildSignal())
+	case "race":
+		os.Exit(ptyChildShutdownRace())
 	default:
 		fmt.Fprintln(os.Stderr, "unknown DAIFUKU_PTY_CHILD")
 		os.Exit(2)
@@ -164,6 +166,72 @@ func TestPTYSignalRestores(t *testing.T) {
 	out.wait(t, 0)
 	if !strings.Contains(out.String(), exitSeq) {
 		t.Fatalf("signal did not restore: %q", out.String())
+	}
+}
+
+func ptyChildShutdownRace() int {
+	scr, err := Open()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "open: %v\n", err)
+		return 2
+	}
+	scr.SetString(0, 0, "race-ok", Style{})
+	if err := scr.Flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "flush: %v\n", err)
+		_ = scr.Close()
+		return 3
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		timeout := time.After(4 * time.Second)
+		for {
+			select {
+			case <-timeout:
+				_ = scr.Close()
+				return
+			case ev, ok := <-scr.Events():
+				if !ok {
+					_ = scr.Close()
+					return
+				}
+				if _, ok := ev.(SignalEvent); ok {
+					_ = scr.Close()
+					return
+				}
+			}
+		}
+	}()
+	<-done
+	return 0
+}
+
+func TestPTYConcurrentSignalShutdown(t *testing.T) {
+	for i := 0; i < 8; i++ {
+		out := startPTYChild(t, "race", 80, 24)
+		waitOutput(t, out, "race-ok", 3*time.Second)
+		deadline := time.Now().Add(150 * time.Millisecond)
+		for time.Now().Before(deadline) {
+			setWinsize(t, out.master, 40+i%5, 12+i%3)
+			_ = out.cmd.Process.Signal(syscall.SIGWINCH)
+		}
+		sig := syscall.SIGINT
+		if i%2 == 1 {
+			sig = syscall.SIGTERM
+		}
+		if err := out.cmd.Process.Signal(sig); err != nil {
+			t.Fatal(err)
+		}
+		// Keep resizing while the child restores the terminal and Close
+		// races the signal watcher against Events shutdown.
+		for j := 0; j < 10; j++ {
+			setWinsize(t, out.master, 50+j, 15)
+			_ = out.cmd.Process.Signal(syscall.SIGWINCH)
+		}
+		out.wait(t, 0)
+		if !strings.Contains(out.String(), exitSeq) {
+			t.Fatalf("shutdown race did not restore: %q", out.String())
+		}
 	}
 }
 

@@ -131,7 +131,7 @@ Exit order, inside a `sync.Once`:
 2. Write reset, show cursor, leave the alternate screen, while termios is still raw.
 3. Restore termios.
 
-`Close` closes the quit channel, waits for the input and signal loops, then runs that sequence. Paths:
+`Close` closes the quit channel, waits for the input and signal loops, then runs that sequence. The input loop closes `Events` only after the signal watcher has stopped, so a `SIGINT`, `SIGTERM`, or `SIGWINCH` that is already being handled cannot send on a closed channel. Paths:
 
 | Cause | What happens |
 | --- | --- |

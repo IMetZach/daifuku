@@ -54,7 +54,9 @@ type Screen struct {
 	quit        chan struct{}
 	sigs        chan os.Signal
 	wg          sync.WaitGroup
+	signalsWG   sync.WaitGroup
 	closeOnce   sync.Once
+	quitOnce    sync.Once
 	restoreOnce sync.Once
 	images      imageTable
 }
@@ -234,11 +236,14 @@ func Open(opts ...Option) (*Screen, error) {
 	s.root.SetGraphemeClustering(s.prof.GraphemeClustering)
 	s.std = &Plane{s: s, p: s.root}
 
-	s.wg.Add(1)
-	go s.readLoop()
+	// Register the signal watcher before the input loop starts. The input
+	// loop closes Events only after every producer has stopped, so a
+	// watcher that starts later could otherwise send on a closed channel.
 	if cfg.manage {
 		s.startSignals()
 	}
+	s.wg.Add(1)
+	go s.readLoop()
 	return s, nil
 }
 
@@ -250,7 +255,7 @@ func (s *Screen) Close() error {
 		return nil
 	}
 	s.closeOnce.Do(func() {
-		close(s.quit)
+		s.stopLoops()
 		s.wg.Wait()
 		s.restore()
 	})
@@ -476,8 +481,8 @@ func (s *Screen) Terminal() (name string, colors int) {
 }
 
 // Events returns the stream of key, resize, and signal events. The channel
-// is closed when the input loop stops, which happens on Close or when input
-// reaches EOF. Do not close the channel.
+// is closed after the input loop and the signal watcher have both stopped,
+// which happens on Close or when input reaches EOF. Do not close the channel.
 func (s *Screen) Events() <-chan Event {
 	if s == nil {
 		return nil
@@ -519,7 +524,21 @@ func (s *Screen) recoverRestore() {
 	}
 }
 
+func (s *Screen) stopLoops() {
+	s.quitOnce.Do(func() {
+		close(s.quit)
+	})
+}
+
 func (s *Screen) emit(ev Event) bool {
+	// Prefer quit so a shutdown that has already started does not enqueue
+	// another event. The send itself is safe only because Events stays open
+	// until every producer, including the signal watcher, has returned.
+	select {
+	case <-s.quit:
+		return false
+	default:
+	}
 	select {
 	case <-s.quit:
 		return false
@@ -554,8 +573,13 @@ func (s *Screen) handleSignal(sig os.Signal) {
 
 func (s *Screen) readLoop() {
 	defer s.recoverRestore()
-	defer close(s.events)
 	defer s.wg.Done()
+	defer close(s.events)
+	// Stop the signal watcher and wait for it before closing Events.
+	// Close and EOF both take this path, so a resize or SIGINT that is
+	// already in handleSignal cannot send on a closed channel.
+	defer s.signalsWG.Wait()
+	defer s.stopLoops()
 
 	f, ok := s.in.(*os.File)
 	if !ok {
