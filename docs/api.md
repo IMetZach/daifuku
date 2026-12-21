@@ -26,7 +26,7 @@ Widgets are not part of this package. They live in [`github.com/IMetZach/daifuku
 
 `Size` is the grid in cells. `Terminal` is the profile name and color count. `Info` is the rest of the row: paste, focus, synchronized output, bce, italics, underline styles, and whether mouse tracking is actually on. `ColorDirect` (`1 << 24`) is the truecolor sentinel.
 
-`Events` is the stream. The channel closes when input ends. Do not close it yourself.
+`Events` is the stream. The channel closes after the input loop and the signal watcher have both stopped. Do not close it yourself.
 
 `SetCursor` and `HideCursor` control the hardware cursor. `Open` hides it.
 
