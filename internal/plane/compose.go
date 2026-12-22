@@ -15,13 +15,28 @@ type rect struct {
 // a single-column space in that glyph's style. Continuation cells are never
 // left without their primary.
 func Composite(root *Plane) []cell.Cell {
-	if root == nil || root.closed {
+	return CompositeRoots([]*Plane{root})
+}
+
+// CompositeRoots flattens several pile roots into one grid the size of the
+// first root, which must be the screen plane. Higher pile order paints
+// later. Inside a pile, higher z paints above. The screen root stays at
+// the bottom.
+func CompositeRoots(roots []*Plane) []cell.Cell {
+	var screen *Plane
+	for _, r := range roots {
+		if r != nil && !r.closed && r.isRoot {
+			screen = r
+			break
+		}
+	}
+	if screen == nil {
 		return nil
 	}
-	w, h := root.w, root.h
+	w, h := screen.w, screen.h
 	out := make([]cell.Cell, w*h)
 	claimed := make([]bool, w*h)
-	planes := collect(root)
+	planes := collectRoots(roots)
 	for _, p := range planes {
 		blit(p, out, claimed, w, h)
 	}
@@ -34,12 +49,17 @@ func Composite(root *Plane) []cell.Cell {
 	return out
 }
 
-func collect(root *Plane) []*Plane {
+func collectRoots(roots []*Plane) []*Plane {
 	var list []*Plane
-	root.each(func(p *Plane) {
-		list = append(list, p)
-	})
-	// Higher planes first so they claim cells. The root is last.
+	for _, root := range roots {
+		if root == nil || root.closed {
+			continue
+		}
+		root.each(func(p *Plane) {
+			list = append(list, p)
+		})
+	}
+	// Higher planes first so they claim cells. The screen root is last.
 	for i := 1; i < len(list); i++ {
 		j := i
 		for j > 0 && above(list[j], list[j-1]) {
@@ -50,13 +70,19 @@ func collect(root *Plane) []*Plane {
 	return list
 }
 
-// above reports whether a should be painted before b (a is on top, or b is root).
+// above reports whether a should be painted before b (a is on top, or b is the screen root).
 func above(a, b *Plane) bool {
 	if a.isRoot {
 		return false
 	}
 	if b.isRoot {
 		return true
+	}
+	if ap, bp := a.PileOrder(), b.PileOrder(); ap != bp {
+		return ap > bp
+	}
+	if a.pileRoot != b.pileRoot {
+		return b.pileRoot
 	}
 	if a.z != b.z {
 		return a.z > b.z

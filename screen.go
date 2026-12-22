@@ -46,6 +46,8 @@ type Screen struct {
 	engine      *cell.Display
 	root        *plane.Plane
 	std         *Plane
+	piles       []*Pile
+	pileSeq     int
 	cursorX     int
 	cursorY     int
 	cursorOn    bool
@@ -59,6 +61,8 @@ type Screen struct {
 	quitOnce    sync.Once
 	restoreOnce sync.Once
 	images      imageTable
+	tick        time.Duration
+	tickWG      sync.WaitGroup
 }
 
 // Open takes over the terminal on stdin and stdout.
@@ -235,6 +239,7 @@ func Open(opts ...Option) (*Screen, error) {
 	s.root = plane.NewRoot(cfg.width, cfg.height)
 	s.root.SetGraphemeClustering(s.prof.GraphemeClustering)
 	s.std = &Plane{s: s, p: s.root}
+	s.tick = cfg.tick
 
 	// Register the signal watcher before the input loop starts. The input
 	// loop closes Events only after every producer has stopped, so a
@@ -244,6 +249,11 @@ func Open(opts ...Option) (*Screen, error) {
 	}
 	s.wg.Add(1)
 	go s.readLoop()
+	if s.tick > 0 {
+		s.tickWG.Add(1)
+		s.wg.Add(1)
+		go s.tickLoop()
+	}
 	return s, nil
 }
 
@@ -338,7 +348,7 @@ func (s *Screen) Flush() error {
 	if s.closed || s.engine == nil || s.root == nil {
 		return ErrClosed
 	}
-	s.engine.Present(plane.Composite(s.root))
+	s.engine.Present(plane.CompositeRoots(s.compositeRoots()))
 	s.stampPlaceholders()
 	if s.sixelNeedsClear() {
 		s.engine.Invalidate()
@@ -480,14 +490,65 @@ func (s *Screen) Terminal() (name string, colors int) {
 	return s.prof.Name, s.prof.Colors
 }
 
-// Events returns the stream of key, resize, and signal events. The channel
-// is closed after the input loop and the signal watcher have both stopped,
-// which happens on Close or when input reaches EOF. Do not close the channel.
+// Events returns the stream of key, resize, signal, and optional tick
+// events. The channel is closed after the input loop, the signal watcher,
+// and the tick loop have all stopped, which happens on Close or when input
+// reaches EOF. Do not close the channel.
 func (s *Screen) Events() <-chan Event {
 	if s == nil {
 		return nil
 	}
 	return s.events
+}
+
+func (s *Screen) tickLoop() {
+	defer s.recoverRestore()
+	defer s.wg.Done()
+	defer s.tickWG.Done()
+	ticker := time.NewTicker(s.tick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.quit:
+			return
+		case tm := <-ticker.C:
+			if !s.emit(TickEvent{Time: tm}) {
+				return
+			}
+		}
+	}
+}
+
+func (s *Screen) compositeRoots() []*plane.Plane {
+	roots := make([]*plane.Plane, 0, 1+len(s.piles))
+	if s.root != nil {
+		roots = append(roots, s.root)
+	}
+	for _, p := range s.piles {
+		if p != nil && p.root != nil && !p.closed {
+			roots = append(roots, p.root)
+		}
+	}
+	return roots
+}
+
+func (s *Screen) pileOf(pl *plane.Plane) *Pile {
+	if pl == nil {
+		return nil
+	}
+	root := pl
+	for root.Parent() != nil {
+		root = root.Parent()
+	}
+	if root == s.root || root.IsRoot() {
+		return nil
+	}
+	for _, p := range s.piles {
+		if p != nil && p.root == root {
+			return p
+		}
+	}
+	return nil
 }
 
 func (s *Screen) restore() {
@@ -575,9 +636,11 @@ func (s *Screen) readLoop() {
 	defer s.recoverRestore()
 	defer s.wg.Done()
 	defer close(s.events)
-	// Stop the signal watcher and wait for it before closing Events.
-	// Close and EOF both take this path, so a resize or SIGINT that is
-	// already in handleSignal cannot send on a closed channel.
+	// Stop the signal watcher and the tick loop and wait for them before
+	// closing Events. Close and EOF both take this path, so a resize,
+	// SIGINT, or tick that is already in flight cannot send on a closed
+	// channel.
+	defer s.tickWG.Wait()
 	defer s.signalsWG.Wait()
 	defer s.stopLoops()
 

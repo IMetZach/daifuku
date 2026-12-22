@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 
@@ -52,21 +51,6 @@ type FDPlane struct {
 	finished bool
 }
 
-// Subprocess runs a command and streams its combined stdout and stderr
-// into an FDPlane. Close kills the process if it is still running.
-type Subprocess struct {
-	fd  *FDPlane
-	cmd *exec.Cmd
-}
-
-// SubprocessOptions is an FDPlane plus the child process environment.
-// Env nil means the child inherits the current environment.
-type SubprocessOptions struct {
-	FDOptions
-	Env []string
-	Dir string
-}
-
 // NewFDPlane starts reading f. The plane takes ownership of f and closes
 // it in Close. f nil returns ErrNilFile.
 func NewFDPlane(plane *daifuku.Plane, f *os.File, opts FDOptions) (*FDPlane, error) {
@@ -74,44 +58,6 @@ func NewFDPlane(plane *daifuku.Plane, f *os.File, opts FDOptions) (*FDPlane, err
 		return nil, ErrNilFile
 	}
 	return startFD(plane, f, opts, nil, nil)
-}
-
-// NewSubprocess starts name with args and streams its output. name empty
-// returns ErrEmpty. The child is not run through a shell.
-func NewSubprocess(plane *daifuku.Plane, name string, args []string, opts SubprocessOptions) (*Subprocess, error) {
-	if plane == nil {
-		return nil, ErrNilPlane
-	}
-	if name == "" {
-		return nil, ErrEmpty
-	}
-	cmd := exec.Command(name, args...)
-	cmd.Env = opts.Env
-	cmd.Dir = opts.Dir
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		return nil, err
-	}
-	cmd.Stdout = pw
-	cmd.Stderr = pw
-	if err := cmd.Start(); err != nil {
-		pr.Close()
-		pw.Close()
-		return nil, err
-	}
-	pw.Close()
-	fd, err := startFD(plane, pr, opts.FDOptions, func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-	}, func() { _ = cmd.Wait() })
-	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		pr.Close()
-		return nil, err
-	}
-	return &Subprocess{fd: fd, cmd: cmd}, nil
 }
 
 func startFD(plane *daifuku.Plane, f *os.File, opts FDOptions, kill, wait func()) (*FDPlane, error) {
@@ -412,59 +358,4 @@ func (f *FDPlane) prepare(h int) ([]string, int) {
 		f.top = 0
 	}
 	return lines, f.top
-}
-
-// Plane is the plane the subprocess draws on.
-func (s *Subprocess) Plane() *daifuku.Plane {
-	if s == nil || s.fd == nil {
-		return nil
-	}
-	return s.fd.Plane()
-}
-
-// Close kills the process if it is still running, closes the pipe, and
-// waits for the reader. It is safe to call more than once.
-func (s *Subprocess) Close() error {
-	if s == nil || s.fd == nil {
-		return nil
-	}
-	return s.fd.Close()
-}
-
-// Lines returns the complete lines received so far.
-func (s *Subprocess) Lines() []string {
-	if s == nil || s.fd == nil {
-		return nil
-	}
-	return s.fd.Lines()
-}
-
-// Text joins complete lines with '\n'.
-func (s *Subprocess) Text() string {
-	if s == nil || s.fd == nil {
-		return ""
-	}
-	return s.fd.Text()
-}
-
-// Offer scrolls the output.
-func (s *Subprocess) Offer(ev daifuku.Event) bool {
-	if s == nil || s.fd == nil {
-		return false
-	}
-	return s.fd.Offer(ev)
-}
-
-// Draw paints the visible output.
-func (s *Subprocess) Draw() {
-	if s != nil && s.fd != nil {
-		s.fd.Draw()
-	}
-}
-
-// SetFollow pins or releases the tail.
-func (s *Subprocess) SetFollow(on bool) {
-	if s != nil && s.fd != nil {
-		s.fd.SetFollow(on)
-	}
 }

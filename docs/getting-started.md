@@ -44,6 +44,8 @@ for ev := range scr.Events() {
         // The grid is already the new size. Redraw, then Flush.
     case daifuku.SignalEvent:
         return
+    case daifuku.TickEvent:
+        // Only after Open with WithTick. Idle programs do not get ticks.
     }
 }
 ```

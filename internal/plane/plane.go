@@ -35,7 +35,9 @@ type pcell struct {
 // Plane is one layer. The root covers the screen, is always painted at the
 // bottom, and starts with an opaque blank base. A child is clipped to its
 // parent and starts as passthrough: cells that have not been drawn show
-// whatever is underneath.
+// whatever is underneath. A pile root is a second base: it is not the
+// screen root, it clips its children, and pile order decides which pile
+// paints later.
 type Plane struct {
 	root     *Plane
 	parent   *Plane
@@ -44,12 +46,14 @@ type Plane struct {
 	w, h     int
 	z        int
 	seq      int
+	pile     int
 	nextSeq  *int
 	cells    []pcell
 	base     cell.Style
 	pass     bool
 	closed   bool
 	isRoot   bool
+	pileRoot bool
 	// graphemes lives on the root. Children read it from there so the
 	// stack uses one width mode.
 	graphemes bool
@@ -70,6 +74,33 @@ func NewRoot(w, h int) *Plane {
 		h:         h,
 		isRoot:    true,
 		pass:      false,
+		nextSeq:   &n,
+		cells:     make([]pcell, w*h),
+		graphemes: true,
+	}
+	p.root = p
+	return p
+}
+
+// NewPileRoot returns a passthrough pile base at x, y with the given size.
+// Non-positive dimensions are raised to 1. The pile starts above the
+// default pile (order 1). Children clip to this plane.
+func NewPileRoot(x, y, w, h int) *Plane {
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	n := 0
+	p := &Plane{
+		x:         x,
+		y:         y,
+		w:         w,
+		h:         h,
+		pile:      1,
+		pileRoot:  true,
+		pass:      true,
 		nextSeq:   &n,
 		cells:     make([]pcell, w*h),
 		graphemes: true,
@@ -112,14 +143,18 @@ func (p *Plane) NewChild(x, y, w, h int) *Plane {
 func (p *Plane) topZ() int {
 	max := 0
 	p.root.each(func(q *Plane) {
-		if !q.isRoot && q.z > max {
+		if !q.isBase() && q.z > max {
 			max = q.z
 		}
 	})
 	return max
 }
 
-// Parent is nil for the root.
+func (p *Plane) isBase() bool {
+	return p != nil && (p.isRoot || p.pileRoot)
+}
+
+// Parent is nil for the screen root and for a pile root.
 func (p *Plane) Parent() *Plane {
 	if p == nil {
 		return nil
@@ -127,9 +162,44 @@ func (p *Plane) Parent() *Plane {
 	return p.parent
 }
 
+// Children returns the open children of p, in creation order.
+func (p *Plane) Children() []*Plane {
+	if p == nil || p.closed {
+		return nil
+	}
+	out := make([]*Plane, 0, len(p.children))
+	for _, c := range p.children {
+		if c != nil && !c.closed {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // IsRoot reports whether p is the screen plane.
 func (p *Plane) IsRoot() bool {
 	return p != nil && p.isRoot
+}
+
+// PileRoot reports whether p is the base of an extra pile.
+func (p *Plane) PileRoot() bool {
+	return p != nil && p.pileRoot
+}
+
+// PileOrder is the stacking order of this plane's pile. Higher paints later.
+func (p *Plane) PileOrder() int {
+	if p == nil || p.root == nil {
+		return 0
+	}
+	return p.root.pile
+}
+
+// SetPileOrder sets the stacking order of this plane's pile.
+func (p *Plane) SetPileOrder(n int) {
+	if p == nil || p.root == nil {
+		return
+	}
+	p.root.pile = n
 }
 
 // Closed reports whether Close has removed p.
@@ -167,7 +237,8 @@ func (p *Plane) Passthrough() bool {
 	return p != nil && p.pass
 }
 
-// Move sets the origin relative to the parent. The root ignores it.
+// Move sets the origin relative to the parent. The screen root ignores it.
+// A pile root moves in screen coordinates.
 func (p *Plane) Move(x, y int) {
 	if p == nil || p.closed || p.isRoot {
 		return
@@ -206,31 +277,31 @@ func (p *Plane) Resize(w, h int) {
 	p.repairEdges()
 }
 
-// SetZ sets the stacking order. The root ignores it.
+// SetZ sets the stacking order. The screen root and a pile root ignore it.
 func (p *Plane) SetZ(z int) {
-	if p == nil || p.closed || p.isRoot {
+	if p == nil || p.closed || p.isBase() {
 		return
 	}
 	p.z = z
 }
 
-// Raise places p above every other non-root plane.
+// Raise places p above every other plane in its pile.
 func (p *Plane) Raise() {
-	if p == nil || p.closed || p.isRoot {
+	if p == nil || p.closed || p.isBase() {
 		return
 	}
 	p.z = p.topZ() + 1
 }
 
-// Lower places p below every other non-root plane. It still paints above
-// the root.
+// Lower places p below every other plane in its pile. It still paints
+// above that pile's base.
 func (p *Plane) Lower() {
-	if p == nil || p.closed || p.isRoot {
+	if p == nil || p.closed || p.isBase() {
 		return
 	}
 	min := p.z
 	p.root.each(func(q *Plane) {
-		if !q.isRoot && q.z < min {
+		if !q.isBase() && q.z < min {
 			min = q.z
 		}
 	})
@@ -291,7 +362,7 @@ func (p *Plane) SetCell(x, y int, r rune, st cell.Style) {
 
 // SetGraphemeClustering selects how SetString measures text for this
 // stack. True keeps each grapheme cluster on one cell. False measures
-// each code point. The flag is stored on the root.
+// each code point. The flag is stored on the pile or screen root.
 func (p *Plane) SetGraphemeClustering(on bool) {
 	if p == nil || p.root == nil {
 		return
@@ -352,7 +423,8 @@ func (p *Plane) Erase(x, y int) {
 	}
 }
 
-// Close removes p and its children. The root ignores Close.
+// Close removes p and its children. The screen root ignores Close.
+// A pile root can be closed; that drops the pile.
 func (p *Plane) Close() {
 	if p == nil || p.isRoot || p.closed {
 		return
@@ -500,6 +572,75 @@ func (p *Plane) At(x, y int) (cell.Cell, CellKind, bool) {
 			BG:        p.base.BG,
 		}, CellBase, true
 	}
+}
+
+// Snapshot is a copy of one plane's grid, base, and passthrough flag.
+type Snapshot struct {
+	W, H  int
+	Cells []pcell
+	Base  cell.Style
+	Pass  bool
+}
+
+// TakeSnapshot copies the plane. A closed or nil plane returns a zero snapshot.
+func (p *Plane) TakeSnapshot() Snapshot {
+	if p == nil || p.closed {
+		return Snapshot{}
+	}
+	cells := make([]pcell, len(p.cells))
+	copy(cells, p.cells)
+	return Snapshot{W: p.w, H: p.h, Cells: cells, Base: p.base, Pass: p.pass}
+}
+
+// ApplySnapshot replaces the grid, base, and passthrough flag. The plane
+// is resized to the snapshot. A size mismatch still restores what was saved.
+func (p *Plane) ApplySnapshot(s Snapshot) {
+	if p == nil || p.closed || s.W < 1 || s.H < 1 {
+		return
+	}
+	p.w, p.h = s.W, s.H
+	p.cells = make([]pcell, len(s.Cells))
+	copy(p.cells, s.Cells)
+	p.base = s.Base
+	p.pass = s.Pass
+}
+
+// SetCellStyle replaces the style of a drawn primary cell, a continuation,
+// or the opaque base. Continuations keep width 0. Holes stay holes.
+func (p *Plane) SetCellStyle(x, y int, st cell.Style) {
+	if p == nil || p.closed || x < 0 || y < 0 || x >= p.w || y >= p.h {
+		return
+	}
+	pc := &p.cells[y*p.w+x]
+	if pc.kind == kindHole {
+		return
+	}
+	if pc.kind == kindDrawn {
+		pc.c.Attr = st.Attr
+		pc.c.Underline = st.Underline
+		pc.c.FG = st.FG
+		pc.c.BG = st.BG
+		return
+	}
+	if !p.pass {
+		p.base = st
+	}
+}
+
+// SetBaseStyle replaces the opaque base style without changing drawn cells.
+func (p *Plane) SetBaseStyle(st cell.Style) {
+	if p == nil || p.closed {
+		return
+	}
+	p.base = st
+}
+
+// BaseStyle is the opaque base. Passthrough planes still report it.
+func (p *Plane) BaseStyle() cell.Style {
+	if p == nil {
+		return cell.Style{}
+	}
+	return p.base
 }
 
 func (p *Plane) each(fn func(*Plane)) {

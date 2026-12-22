@@ -1,9 +1,13 @@
 package daifuku
 
-import "os"
+import (
+	"os"
+	"time"
+)
 
 // Event is a value delivered on Screen.Events. Concrete types are KeyEvent,
-// ResizeEvent, SignalEvent, MouseEvent, PasteEvent, and FocusEvent.
+// ResizeEvent, SignalEvent, MouseEvent, PasteEvent, FocusEvent, and
+// TickEvent.
 type Event interface {
 	daifukuEvent()
 }
@@ -98,3 +102,11 @@ type FocusEvent struct {
 }
 
 func (FocusEvent) daifukuEvent() {}
+
+// TickEvent is a timer pulse. It arrives only after Open with WithTick.
+// Time is the instant the tick was delivered.
+type TickEvent struct {
+	Time time.Time
+}
+
+func (TickEvent) daifukuEvent() {}

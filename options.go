@@ -21,6 +21,7 @@ type config struct {
 	graphemeSet  bool
 	graphics     GraphicsProto
 	graphicsSet  bool
+	tick         time.Duration
 }
 
 // Option configures Open.
@@ -161,6 +162,18 @@ func WithQueryTimeout(d time.Duration) Option {
 	return func(c *config) {
 		c.queryTimeout = d
 		c.querySet = true
+	}
+}
+
+// WithTick delivers TickEvent on Events every d. A non-positive duration
+// is ignored. Without this option the screen never emits ticks, so an
+// idle application does not wake. The first tick arrives after d, not
+// immediately.
+func WithTick(d time.Duration) Option {
+	return func(c *config) {
+		if d > 0 {
+			c.tick = d
+		}
 	}
 }
 

@@ -284,10 +284,63 @@ func beats(a, b *Plane) bool {
 	if b.isRoot {
 		return true
 	}
+	if ap, bp := a.PileOrder(), b.PileOrder(); ap != bp {
+		return ap > bp
+	}
+	if a.pileRoot != b.pileRoot {
+		return b.pileRoot
+	}
 	if a.z != b.z {
 		return a.z > b.z
 	}
 	return a.seq > b.seq
+}
+
+func TestPileOrderBeatsDefaultZ(t *testing.T) {
+	root := NewRoot(2, 1)
+	low := root.NewChild(0, 0, 1, 1)
+	low.SetCell(0, 0, 'A', cell.Style{})
+	low.SetZ(50)
+	pile := NewPileRoot(0, 0, 2, 1)
+	top := pile.NewChild(0, 0, 1, 1)
+	top.SetCell(0, 0, 'B', cell.Style{})
+	got := CompositeRoots([]*Plane{root, pile})
+	if got[0].Rune != 'B' {
+		t.Fatalf("higher pile should cover default z, got %#v", got[0])
+	}
+	pile.SetPileOrder(-1)
+	got = CompositeRoots([]*Plane{root, pile})
+	if got[0].Rune != 'A' {
+		t.Fatalf("lowered pile %#v", got[0])
+	}
+	pile.Close()
+	got = CompositeRoots([]*Plane{root, pile})
+	if got[0].Rune != 'A' {
+		t.Fatalf("closed pile still painted %#v", got[0])
+	}
+}
+
+func TestPileClipAndIndependence(t *testing.T) {
+	root := NewRoot(6, 2)
+	root.SetString(0, 0, "abcdef", cell.Style{})
+	pile := NewPileRoot(2, 0, 2, 1)
+	child := pile.NewChild(0, 0, 4, 1)
+	child.SetString(0, 0, "WXYZ", cell.Style{})
+	got := CompositeRoots([]*Plane{root, pile})
+	if got[0].Rune != 'a' || got[1].Rune != 'b' || got[2].Rune != 'W' || got[3].Rune != 'X' || got[4].Rune != 'e' {
+		t.Fatalf("clip %q", runes(got[:6]))
+	}
+	other := root.NewChild(0, 1, 1, 1)
+	other.SetCell(0, 0, 'Q', cell.Style{})
+	got = CompositeRoots([]*Plane{root, pile})
+	if got[6].Rune != 'Q' {
+		t.Fatalf("default pile plane missing %#v", got[6])
+	}
+	pile.Move(0, 1)
+	got = CompositeRoots([]*Plane{root, pile})
+	if got[0].Rune != 'a' || got[6].Rune != 'W' || got[7].Rune != 'X' {
+		t.Fatalf("moved pile %q / %q", runes(got[:6]), runes(got[6:]))
+	}
 }
 
 func wellFormed(cells []cell.Cell, w, h int) bool {

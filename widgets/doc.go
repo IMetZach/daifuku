@@ -12,6 +12,7 @@
 // The set follows the widgets listed in notcurses(3): menu, selector,
 // multiselector, reel, tree, tabbed, progress bar, plots, reader, and
 // file-descriptor / subprocess planes, plus Visual for pictures.
+// Subprocess can wait, signal, and optionally take stdin or separate stderr.
 // Behavior matches those widgets. FileBrowser is an additional directory
 // listing and path picker built on the same plane, Offer, and Draw rules.
 // The implementation is original Go, not a translation of the C library.

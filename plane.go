@@ -29,8 +29,9 @@ import (
 // Planes are not safe to draw from two goroutines. Use the same goroutine
 // that calls the Screen drawing methods. Methods on a nil Plane do nothing.
 type Plane struct {
-	s *Screen
-	p *plane.Plane
+	s        *Screen
+	p        *plane.Plane
+	fadeOrig *Snapshot
 }
 
 // Root returns the screen-sized plane that SetCell, SetString, and Clear
@@ -109,6 +110,20 @@ func (p *Plane) Parent() *Plane {
 		return p.s.std
 	}
 	return &Plane{s: p.s, p: parent}
+}
+
+// Pile is the pile this plane belongs to. The screen root and planes
+// created with Screen.NewPlane are in the default pile, which is nil.
+func (p *Plane) Pile() *Pile {
+	if p == nil || p.s == nil {
+		return nil
+	}
+	p.s.mu.Lock()
+	defer p.s.mu.Unlock()
+	if p.p == nil {
+		return nil
+	}
+	return p.s.pileOf(p.p)
 }
 
 // Origin is the position relative to the parent, in cells. The root is 0, 0.
@@ -364,7 +379,24 @@ func (p *Plane) Close() {
 	}
 	p.s.mu.Lock()
 	defer p.s.mu.Unlock()
-	if p.p != nil {
-		p.p.Close()
+	if p.p == nil {
+		return
 	}
+	if p.p.PileRoot() {
+		if pile := p.s.pileOf(p.p); pile != nil {
+			pile.closed = true
+			if pile.root != nil {
+				pile.root.Close()
+			}
+			dst := p.s.piles[:0]
+			for _, q := range p.s.piles {
+				if q != pile {
+					dst = append(dst, q)
+				}
+			}
+			p.s.piles = dst
+			return
+		}
+	}
+	p.p.Close()
 }

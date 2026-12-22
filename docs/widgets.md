@@ -22,10 +22,10 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | `Plot`, `IntPlot` | ncdplot, ncuplot | Float and int64 samples. Eighths, halves, quadrants, sextants, braille, and a pixel blitter. Bars, or a line where the blitter can place a mark that is not stuck to the bottom of the cell. |
 | `Visual` | ncvisual | A picture on a plane. PNG, JPEG, GIF, WebP, BMP, and TIFF. Pixel protocol when the screen has one, otherwise half, quadrant, sextant, or braille. GIF and video advance only when the application calls `Step`. |
 | `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. |
-| `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process's combined stdout and stderr, into the plane. `os/exec` and `os.File` cover Unix and Windows, so there is no build tag. |
+| `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process, into the plane. Combined stdout and stderr is the default. `Wait`, `Done`, `ExitCode`, `ExitState`, `Pid`, `Signal`, `Terminate`, and `Kill` report and control the child. `Close` still kills. `CloseGraceful(timeout)` asks first. Optional `Stdin` and `SeparateStderr`. On Windows, signals other than Kill may act as Kill. `os/exec` covers Unix and Windows, so there is no build tag. |
 | `FileBrowser` | — | Directory listing and path picker. Enter a subdirectory, open the parent, filter by name, toggle hidden files, and confirm or cancel a file, a directory, or either. Size and time columns drop on a narrow plane. |
 
-`go run ./examples/widgets` shows the set. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`. `go run ./examples/files` is a standalone picker.
+`go run ./examples/widgets` shows the set. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`. `go run ./examples/files` is a standalone picker. `go run ./examples/subprocess` runs a child and shows its pid and exit status.
 
 ## Keyboard and mouse
 
@@ -39,7 +39,7 @@ Mouse handling is opt-in, because tracking is opt-in on `Open`. `Offer` ignores 
 
 These are documented next to the widgets and are not widgets:
 
-- **notcurses_fade(3)**. A transition between frames, not a widget.
+- **notcurses_fade(3)**. A transition between frames, not a widget. Plane fades live on the core `Plane`: `Fade`, `FadeIn`, `FadeOut`, `Snapshot`, and `Restore`.
 - **ncdirect** (`notcurses_direct(3)`). Direct-mode output for programs that are not full-screen. Daifuku's `Screen` is the rendered mode.
 - **nctablet**. A row of an ncreel. `Tablet` is part of `Reel`, not a second package.
 
