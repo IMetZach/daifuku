@@ -1,6 +1,6 @@
 # UI primitives
 
-Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, a scrolling viewport, and form controls. The core module does not import this package.
+Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, a scrolling viewport, form controls, and a table. The core module does not import this package.
 
 These primitives are independent of the notcurses-style set in [Widgets](widgets.md). Styles default to terminal attributes and the ANSI palette. Pass your own `Style` values for a theme. Mouse handling is opt-in: `Offer` ignores `MouseEvent` unless the screen was opened with `WithMouse`.
 
@@ -99,3 +99,30 @@ form.Close()
 ```
 
 `go run ./examples/form` is a small labeled form. Tab moves. Enter submits. Ctrl-R resets. Esc quits.
+
+## Table
+
+`NewTable` draws on a plane the caller owns. `TableOptions` takes `Columns`, `Rows` (`[][]Cell`), `Header`, `Zebra`, `Selection` (`SelectNone`, `SelectRow`, `SelectMulti`), `Sortable`, `Scrollbars`, and the styles `Style`, `HeaderStyle`, `SelectedStyle`, and `ZebraStyle`. A zero `Style` uses the widget default.
+
+A `Cell` is plain text, or text plus a `Style`. A zero cell `Style` uses the table or row style. `SetStringRows` fills unstyled cells. Each `Column` has a `Title`, an optional `Width` (`Fixed`, `Flex`, `Percent`, `Min`, `Max`; a zero `Width` is `Flex(1)`), `Align` (`AlignLeft`, `AlignCenter`, `AlignRight`), and an optional `Less`. A nil `Less` compares `Text`.
+
+The header stays on the first row while the body scrolls. Header click, or `[` / `]` to focus a column and `s` to cycle it, sorts ascending, then descending, then off. Up, Down, `j`, `k`, Page Up, Page Down, Home, End, `g`, and `G` move the cursor. Left, Right, `h`, `l`, and Shift-Left or Shift-Right pan. Space and Enter select in `SelectRow` and toggle in `SelectMulti`. `a` selects every row and `n` clears the selection in `SelectMulti`. The wheel, header click, and body click work only when the screen was opened with `WithMouse`. `Resize` re-clamps after the plane changes size. `Draw` clears the plane first and never calls `NewPlane`.
+
+```go
+table, err := ui.NewTable(plane, ui.TableOptions{
+    Header:    true,
+    Sortable:  true,
+    Selection: ui.SelectRow,
+    Columns: []ui.Column{
+        {Title: "Name", Width: ui.Flex(1)},
+        {Title: "Qty", Width: ui.Fixed(5), Align: ui.AlignRight},
+    },
+    Rows: [][]ui.Cell{
+        {{Text: "apple"}, {Text: "10"}},
+        {{Text: "pear"}, {Text: "2"}},
+    },
+})
+table.Draw()
+```
+
+`go run ./examples/table` is a sortable inventory. `s` cycles sort. Space toggles a row. `q` quits.
