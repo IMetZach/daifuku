@@ -1,6 +1,6 @@
 # UI primitives
 
-Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, and a scrolling viewport. The core module does not import this package.
+Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, a scrolling viewport, and form controls. The core module does not import this package.
 
 These primitives are independent of the notcurses-style set in [Widgets](widgets.md). Styles default to terminal attributes and the ANSI palette. Pass your own `Style` values for a theme. Mouse handling is opt-in: `Offer` ignores `MouseEvent` unless the screen was opened with `WithMouse`.
 
@@ -61,3 +61,41 @@ layout.Sync(rows)
 Arrows, `j`/`k`/`h`/`l`, Page Up, Page Down, Home, End, `g`, and `G` scroll. Left, Right, and Shift-Left or Shift-Right pan when wrap is off. The wheel scrolls only when the screen was opened with `WithMouse`. `Resize` re-clamps after the plane changes size. `Draw` clears the plane first.
 
 `go run ./examples/layout` splits a header, sidebar, log, and status line, then reflows those planes on resize.
+
+## TextInput
+
+`NewTextInput` draws one line on a plane the caller owns. `Placeholder` shows while the value is empty. `Mask` draws one rune in place of each character. `MaxLen` of 0 is unlimited. Printable keys and paste insert. Editing keys match `widgets.Reader`: arrows, Home, End, Ctrl-A/E/K/U/W, word motion, Backspace, and Delete. The view scrolls horizontally. Enter and Tab are left for the caller. A click places the cursor when mouse tracking is on.
+
+`Value`, `SetValue`, `Validate`, `Focused`, and `SetFocused` read and write the field. A zero `Style` uses the widget default.
+
+## Select
+
+`Select` is an inline cycle picker drawn as `‹ Label: Value ›`. Left moves to the previous value. Right, Space, Enter, and a click move to the next value. `Selected`, `SetSelected`, and `Value` read the choice. Mouse handling stays off unless the screen was opened with `WithMouse`.
+
+## Toggle
+
+`Toggle` is a compact checkbox that reuses the CheckList glyphs `[x]` and `[ ]`. Space, Enter, and a click flip it. `Checked` and `SetChecked` read and write the state.
+
+## Form
+
+`NewForm` takes `FormOptions{Fields, LabelWidth, Styles}`. Each field is a `TextInput`, `Select`, `Toggle`, or a custom `Field`. Validators include `Required`, `Int` and `Float` with inclusive min and max, `Regexp`, `OneOf`, and the combinations `All` and `Any`.
+
+Tab, Shift-Tab, Up, and Down move between fields. **Enter submits the form from any field**, including the last one. Space still cycles a focused Select and toggles a focused Toggle. A failed `Submit` returns `FieldErrors` and draws the message under the field. A successful `Submit` returns the values keyed by field name. `Reset` restores the defaults captured at construction.
+
+`NewForm` creates one child plane per field. `Resize` moves and resizes those planes in place. A collapsed row is clipped outside the parent. `Close` closes the child planes. `Draw` clears the parent first and never calls `NewPlane`.
+
+```go
+form, err := ui.NewForm(plane, ui.FormOptions{
+    LabelWidth: 10,
+    Fields: []ui.FormField{
+        {Name: "name", Label: "Name", Text: ui.TextInputOptions{Validate: ui.Required()}},
+        {Name: "color", Label: "Color", Kind: ui.FieldSelect, Select: ui.SelectOptions{Values: []string{"red", "blue"}}},
+        {Name: "ok", Label: "OK", Kind: ui.FieldToggle, Toggle: ui.ToggleOptions{Checked: true}},
+    },
+})
+form.Draw()
+vals, err := form.Submit()
+form.Close()
+```
+
+`go run ./examples/form` is a small labeled form. Tab moves. Enter submits. Ctrl-R resets. Esc quits.

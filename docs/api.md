@@ -6,7 +6,7 @@ Programs should not import `internal/`.
 
 Widgets are not part of this package. They live in [`github.com/IMetZach/daifuku/widgets`](widgets.md), which the core does not import. That split is the same one ncurses uses for libpanel, libmenu, and libform, and the same one notcurses uses between notcurses-core and its widgets. The list, the keyboard and mouse rules, and what was left out are in [Widgets](widgets.md).
 
-Shared chrome primitives — panel, bar, progress, checklist, buttons, modal, layout, and viewport — live in [`github.com/IMetZach/daifuku/ui`](ui.md). The core does not import that package either.
+Shared chrome primitives — panel, bar, progress, checklist, buttons, modal, layout, viewport, text input, select, toggle, and form — live in [`github.com/IMetZach/daifuku/ui`](ui.md). The core does not import that package either.
 
 ## Screen
 

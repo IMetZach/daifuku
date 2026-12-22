@@ -9,7 +9,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 - [Getting started](docs/getting-started.md)
 - [API overview](docs/api.md) (godoc is the detailed reference)
 - [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess, pictures, file browser)
-- [UI primitives](docs/ui.md) (panel, bar, progress, checklist, buttons, modal, layout, viewport)
+- [UI primitives](docs/ui.md) (panel, bar, progress, checklist, buttons, modal, layout, viewport, form)
 - [Graphics](docs/graphics.md) (Kitty, Sixel, iTerm2, text blitters)
 - [Compatibility](docs/compatibility.md)
 - [Architecture](docs/architecture.md)
@@ -39,6 +39,8 @@ go run ./examples/demo
 
 `layout` splits a header, sidebar, scrolling log, and status line, then reflows those planes on resize.
 
+`form` is a labeled form of text inputs, a cycle picker, and a toggle. Tab moves. Enter submits. Ctrl-R resets.
+
 `graphics` draws a picture with the detected pixel protocol, or a text blitter when the terminal has none. An image path is decoded in-process. A video path is decoded only when `ffmpeg` is on `PATH`; that binary is not linked.
 
 ```bash
@@ -49,9 +51,10 @@ go run ./examples/graphics
 go run ./examples/widgets
 go run ./examples/ui
 go run ./examples/layout
+go run ./examples/form
 ```
 
-Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`, `examples/files`, `examples/ui`, `examples/layout`.
+Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`, `examples/files`, `examples/ui`, `examples/layout`, `examples/form`.
 
 `DAIFUKU_PROFILE` forces a row from the compatibility table (`kitty`, `xterm`, `tmux`, `linux`, …). `NO_COLOR` set to any value, including empty, drops color and leaves the other capabilities alone. A multiplexer (`TMUX`, `STY`, or a `screen`/`tmux` `TERM`) is matched before the outer emulator. Mouse reporting stays off unless the program passes `WithMouse(MouseButtons)` or `WithMouse(MouseAny)`. The Linux console and GNU screen ignore that request.
 
@@ -101,7 +104,7 @@ The public API is this module root: `Open`, `Screen`, styles, keys, and events. 
 | --- | --- |
 | `daifuku` | Screen, planes, events, styles, keys |
 | `widgets` | Menu, selectors, reel, tree, tabs, progress bar, plots, reader, pictures, file and subprocess planes. The core does not import this package. |
-| `ui` | Shared primitives: titled panel, full-width bar, progress bar, checklist, button bar, a resize-safe modal, rectangle layout, and a scrolling viewport. The core does not import this package. |
+| `ui` | Shared primitives: titled panel, full-width bar, progress bar, checklist, button bar, a resize-safe modal, rectangle layout, a scrolling viewport, and form controls. The core does not import this package. |
 | `internal/term` | Raw mode, window size, timed reads |
 | `internal/caps` | xterm/DEC sequences; the seam for terminfo later |
 | `internal/cell` | Cell grid and diff |
