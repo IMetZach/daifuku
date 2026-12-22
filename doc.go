@@ -11,9 +11,10 @@
 //
 // The screen is a stack of planes. The root plane is what SetCell and
 // SetString draw on. Extra planes clip to their parent, stack by z-order,
-// and pass undrawn cells through unless SetBase makes them opaque. Flush
-// flattens that stack into one grid and still writes only the cells that
-// changed.
+// and pass undrawn cells through unless SetBase makes them opaque. Extra
+// piles are independent stacks; the compositor paints them in pile order.
+// Flush flattens that stack into one grid and still writes only the cells
+// that changed.
 //
 // Linux, macOS, and Windows 10 or newer are supported. A Windows console
 // enables virtual-terminal processing and reuses the same sequences. A

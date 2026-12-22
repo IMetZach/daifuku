@@ -23,12 +23,13 @@ Shared chrome primitives — panel, bar, progress, checklist, buttons, modal, la
 | `WithSize(w, h)` | Skip the size probe. A later resize still applies on a real terminal. |
 | `WithInput`, `WithOutput` | Replace stdin and stdout. Input must be an `*os.File`. |
 | `WithoutTTY` | Skip raw mode and signals. Tests use this. |
+| `WithTick(d)` | Deliver `TickEvent` every `d`. Off unless you pass this. |
 
 `Close` is idempotent and safe on a nil `Screen`. `Flush` returns `ErrClosed` after `Close` or after a signal has restored the terminal. `ErrNotATerminal` and `ErrUnsupportedOS` come from `Open`.
 
 `Size` is the grid in cells. `Terminal` is the profile name and color count. `Info` is the rest of the row: paste, focus, synchronized output, bce, italics, underline styles, and whether mouse tracking is actually on. `ColorDirect` (`1 << 24`) is the truecolor sentinel.
 
-`Events` is the stream. The channel closes after the input loop and the signal watcher have both stopped. Do not close it yourself.
+`Events` is the stream. The channel closes after the input loop, the signal watcher, and the optional tick loop have all stopped. Do not close it yourself. An idle application does not wake unless it passed `WithTick`.
 
 `SetCursor` and `HideCursor` control the hardware cursor. `Open` hides it.
 
@@ -42,7 +43,7 @@ Shared chrome primitives — panel, bar, progress, checklist, buttons, modal, la
 
 ## Planes
 
-`Root` is the full-screen opaque plane. `NewPlane(x, y, w, h)` adds a child of the root. `Plane.NewPlane` adds a child clipped to that plane.
+`Root` is the full-screen opaque plane. `NewPlane(x, y, w, h)` adds a child of the root, in the default pile. `Plane.NewPlane` adds a child clipped to that plane. `NewPile(x, y, w, h)` starts another pile.
 
 | Method | Behavior |
 | --- | --- |
@@ -54,8 +55,18 @@ Shared chrome primitives — panel, bar, progress, checklist, buttons, modal, la
 | `SetCell`, `SetString` | Draw in local coordinates. |
 | `Parent`, `Close` | The clip parent, and removing a plane and its children. |
 | `Cell` | Read one local column back as a `CellView` (text, style, width, drawn, hole). |
+| `Snapshot`, `Restore` | Copy the grid, then put it back. Restore resizes to the snapshot. |
+| `Fade`, `FadeOut`, `FadeIn` | Blend colors toward black or back. Glyphs stay. `t` is 0–1. |
 
 `Flush` flattens the stack, then diffs. Wide graphemes that would be torn by a higher plane or a clip edge are repaired before any bytes are written.
+
+## Piles
+
+A pile is an independent stack. Planes created with `Screen.NewPlane` stay in the default pile. `NewPile` returns a `Pile` with `NewPlane`, `Move`, `Resize`, `Raise`, `Lower`, `Close`, and `Planes`. The compositor paints piles in pile order. A higher pile covers a lower one wherever it has an opaque cell. Raise and Lower on a plane stay inside that plane's pile. Existing programs that never call `NewPile` keep the old stacking.
+
+## Palettes and fades
+
+`Palette` is `[256]Color`. `DefaultPalette` is the xterm table as RGB. `Blend(a, b, t)` mixes two colors. Plane fades resolve indexed and default colors through that palette and write RGB. There is no ffmpeg and no video path.
 
 ## Events
 
@@ -69,6 +80,7 @@ Every value on `Events` implements `Event`.
 | `MouseEvent` | SGR 1006. `X`, `Y`, `Button`, `Action`, `Mod`. Absent until `WithMouse`. |
 | `PasteEvent` | The text between bracketed-paste markers. |
 | `FocusEvent` | `Focused` for `CSI I` / `CSI O`. |
+| `TickEvent` | A `WithTick` pulse. Absent unless the program asked. |
 
 `MouseAction` is `MousePress`, `MouseRelease`, `MouseDrag`, `MouseMove`, or `MouseWheel`. `MouseButton` includes `ButtonLeft`, `ButtonMiddle`, `ButtonRight`, `ButtonNone`, and the four wheel directions.
 
@@ -82,4 +94,4 @@ Every value on `Events` implements `Event`.
 
 ## What is not in the API
 
-There is no text layout in the core beyond one row. Multi-line editing is `widgets.Reader`. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order and the parent clip. On Windows, `Open` returns `ErrNoVirtualTerminal` when the console cannot enable virtual-terminal processing.
+There is no text layout in the core beyond one row. Multi-line editing is `widgets.Reader`. Pixel mouse (1016) and the full Kitty keyboard protocol are not enabled. Planes are one cell grid each; they are not a retained scene graph beyond z-order, pile order, and the parent clip. There is no ffmpeg and no video fade. On Windows, `Open` returns `ErrNoVirtualTerminal` when the console cannot enable virtual-terminal processing.

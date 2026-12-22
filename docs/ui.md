@@ -2,7 +2,7 @@
 
 Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, a scrolling viewport, form controls, and a table. The core module does not import this package.
 
-These primitives are independent of the notcurses-style set in [Widgets](widgets.md). Styles default to terminal attributes and the ANSI palette. Pass your own `Style` values for a theme. Mouse handling is opt-in: `Offer` ignores `MouseEvent` unless the screen was opened with `WithMouse`.
+These primitives are independent of the notcurses-style set in [Widgets](widgets.md). Styles default to terminal attributes and the ANSI palette. Pass your own `Style` values for a theme. Mouse handling is opt-in: `Offer` ignores `MouseEvent` unless the screen was opened with `WithMouse`. Piles, palette fades, and `WithTick` are core screen features; see [API overview](api.md).
 
 ## Panel
 
@@ -14,7 +14,7 @@ These primitives are independent of the notcurses-style set in [Widgets](widgets
 
 ## ProgressBar
 
-`Set` takes a fraction from 0 to 1. `SetCount` takes current and total. `ShowPercent` and `Status` label the bar. `SetIndeterminate` draws a moving block whose position comes from `SetTick`.
+`Set` takes a fraction from 0 to 1. `SetCount` takes current and total. `ShowPercent` and `Status` label the bar. `SetIndeterminate` draws a moving block whose position comes from `SetTick`. Drive that tick from `TickEvent` after `Open` with `WithTick`; without that option the screen does not emit ticks.
 
 ## CheckList
 

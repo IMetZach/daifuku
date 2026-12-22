@@ -4,7 +4,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 ## Status
 
-**Phase 3.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack, clip, and pass undrawn cells through, then flatten into the same cell diff. Kitty graphics, Sixel, and iTerm2 inline images are optional on top of that diff; without a protocol, pictures use text blitters. The API can still change.
+**Phase 4.** Raw mode, the alternate screen, diff updates, keyboard and resize, Unicode width, terminal profiles, color downgrades, and opt-in SGR mouse are implemented. Planes stack, clip, and pass undrawn cells through, then flatten into the same cell diff. Extra piles, palette fades, and opt-in ticks sit on that core. Kitty graphics, Sixel, and iTerm2 inline images are optional on top of that diff; without a protocol, pictures use text blitters. The API can still change.
 
 - [Getting started](docs/getting-started.md)
 - [API overview](docs/api.md) (godoc is the detailed reference)
@@ -43,6 +43,8 @@ go run ./examples/demo
 
 `table` is a scrolling grid with a sticky header, column sort, and row selection.
 
+`subprocess` runs a child on a plane and shows its pid and exit status. `piles` stacks two independent piles. `fades` blends a plane toward black and back.
+
 `graphics` draws a picture with the detected pixel protocol, or a text blitter when the terminal has none. An image path is decoded in-process. A video path is decoded only when `ffmpeg` is on `PATH`; that binary is not linked.
 
 ```bash
@@ -55,9 +57,12 @@ go run ./examples/ui
 go run ./examples/layout
 go run ./examples/form
 go run ./examples/table
+go run ./examples/subprocess
+go run ./examples/piles
+go run ./examples/fades
 ```
 
-Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`, `examples/files`, `examples/ui`, `examples/layout`, `examples/form`, `examples/table`.
+Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`, `examples/files`, `examples/ui`, `examples/layout`, `examples/form`, `examples/table`, `examples/subprocess`, `examples/piles`, `examples/fades`.
 
 `DAIFUKU_PROFILE` forces a row from the compatibility table (`kitty`, `xterm`, `tmux`, `linux`, …). `NO_COLOR` set to any value, including empty, drops color and leaves the other capabilities alone. A multiplexer (`TMUX`, `STY`, or a `screen`/`tmux` `TERM`) is matched before the outer emulator. Mouse reporting stays off unless the program passes `WithMouse(MouseButtons)` or `WithMouse(MouseAny)`. The Linux console and GNU screen ignore that request.
 
