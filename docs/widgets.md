@@ -23,8 +23,9 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | `Visual` | ncvisual | A picture on a plane. PNG, JPEG, GIF, WebP, BMP, and TIFF. Pixel protocol when the screen has one, otherwise half, quadrant, sextant, or braille. GIF and video advance only when the application calls `Step`. |
 | `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. |
 | `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process's combined stdout and stderr, into the plane. `os/exec` and `os.File` cover Unix and Windows, so there is no build tag. |
+| `FileBrowser` | — | Directory listing and path picker. Enter a subdirectory, open the parent, filter by name, toggle hidden files, and confirm or cancel a file, a directory, or either. Size and time columns drop on a narrow plane. |
 
-`go run ./examples/widgets` shows all ten. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`.
+`go run ./examples/widgets` shows the set. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`. `go run ./examples/files` is a standalone picker.
 
 ## Keyboard and mouse
 

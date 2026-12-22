@@ -33,7 +33,7 @@ func TestWidgetsTour(t *testing.T) {
 
 	app := newApp(scr)
 	defer app.close()
-	if len(app.pages) != 10 {
+	if len(app.pages) != 11 {
 		t.Fatalf("pages %d", len(app.pages))
 	}
 	app.draw()
@@ -66,6 +66,7 @@ func TestWidgetsTour(t *testing.T) {
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	plane := app.pages[app.which].plane
+	found := false
 	for time.Now().Before(deadline) {
 		app.draw()
 		if err := scr.Flush(); err != nil {
@@ -73,11 +74,22 @@ func TestWidgetsTour(t *testing.T) {
 		}
 		if strings.Contains(planeString(plane), "daifuku fd plane") &&
 			strings.Contains(out.String(), "daifuku") {
-			return
+			found = true
+			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("subprocess output missing\n%s", planeString(plane))
+	if !found {
+		t.Fatalf("subprocess output missing\n%s", planeString(plane))
+	}
+	app.handle(daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyRune, Rune: ']'}})
+	if app.pages[app.which].name != "file" {
+		t.Fatalf("page after fd is %s", app.pages[app.which].name)
+	}
+	app.draw()
+	if err := scr.Flush(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func planeString(p *daifuku.Plane) string {
