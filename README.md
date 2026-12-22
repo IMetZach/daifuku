@@ -8,7 +8,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 
 - [Getting started](docs/getting-started.md)
 - [API overview](docs/api.md) (godoc is the detailed reference)
-- [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess, pictures)
+- [Widgets](docs/widgets.md) (menu, selector, reel, tree, tabs, plots, reader, subprocess, pictures, file browser)
 - [Graphics](docs/graphics.md) (Kitty, Sixel, iTerm2, text blitters)
 - [Compatibility](docs/compatibility.md)
 - [Architecture](docs/architecture.md)
@@ -32,7 +32,7 @@ go run ./examples/demo
 
 `demo` is the tour: a mochi, stacked planes you can move, mouse painting, a Unicode table, and a side panel with the detected profile and a live event log. It calls `WithMouse(MouseButtons)`. `Open` alone does not enable mouse tracking.
 
-`widgets` tours the companion widget set: menu, selectors, reel, tree, tabs, progress bar, plots, reader, and a subprocess plane. `[` and `]` change pages.
+`widgets` tours the companion widget set: menu, selectors, reel, tree, tabs, progress bar, plots, reader, a subprocess plane, and a file browser. `[` and `]` change pages. `examples/files` is a standalone directory picker.
 
 `graphics` draws a picture with the detected pixel protocol, or a text blitter when the terminal has none. An image path is decoded in-process. A video path is decoded only when `ffmpeg` is on `PATH`; that binary is not linked.
 
@@ -44,7 +44,7 @@ go run ./examples/graphics
 go run ./examples/widgets
 ```
 
-Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`.
+Smaller programs: `examples/keys`, `examples/showcase`, `examples/paint`, `examples/split`, `examples/unicode`, `examples/files`.
 
 `DAIFUKU_PROFILE` forces a row from the compatibility table (`kitty`, `xterm`, `tmux`, `linux`, …). `NO_COLOR` set to any value, including empty, drops color and leaves the other capabilities alone. A multiplexer (`TMUX`, `STY`, or a `screen`/`tmux` `TERM`) is matched before the outer emulator. Mouse reporting stays off unless the program passes `WithMouse(MouseButtons)` or `WithMouse(MouseAny)`. The Linux console and GNU screen ignore that request.
 

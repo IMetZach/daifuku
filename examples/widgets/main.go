@@ -5,8 +5,9 @@
 //	go run ./examples/widgets
 //
 // [ and ] change the visible widget. Digit keys do the same, except while
-// the reader is focused, where they insert text. q quits. Mouse tracking
-// is on, so clicks and the wheel reach the widget that is showing.
+// the reader or file browser is focused, where they insert text or stay
+// with the widget. q quits. Mouse tracking is on, so clicks and the wheel
+// reach the widget that is showing.
 package main
 
 import (
@@ -82,6 +83,7 @@ func newApp(scr *daifuku.Screen) *app {
 		a.plotPage(newPlane()),
 		a.readerPage(newPlane()),
 		a.fdPage(newPlane()),
+		a.filesPage(newPlane()),
 	}
 	return a
 }
@@ -112,7 +114,7 @@ func (a *app) handle(ev daifuku.Event) bool {
 			a.status = ""
 			return false
 		}
-		if a.pages[a.which].name != "read" && e.Key.Rune >= '0' && e.Key.Rune <= '9' && e.Key.Mod == 0 {
+		if a.pages[a.which].name != "read" && a.pages[a.which].name != "file" && e.Key.Rune >= '0' && e.Key.Rune <= '9' && e.Key.Mod == 0 {
 			a.which = digitPage(e.Key.Rune, len(a.pages))
 			a.status = ""
 			return false
@@ -137,7 +139,7 @@ func digitPage(r rune, n int) int {
 
 func (a *app) draw() {
 	a.layout()
-	if a.pages[a.which].name != "read" {
+	if a.pages[a.which].name != "read" && a.pages[a.which].name != "file" {
 		a.scr.HideCursor()
 	}
 	w, h := a.scr.Size()
@@ -428,6 +430,30 @@ func (a *app) fdPage(p *daifuku.Plane) page {
 	return page{
 		name: "fd", help: "[ ] switch   up and down scroll   end follows   q quits", plane: p,
 		draw: sub.Draw, offer: func(ev daifuku.Event) bool { return sub.Offer(ev) }, close: func() { sub.Close() },
+	}
+}
+
+func (a *app) filesPage(p *daifuku.Plane) page {
+	b, err := widgets.NewFileBrowser(p, widgets.FileBrowserOptions{Mode: widgets.FileSelectBoth})
+	if err != nil {
+		return broken(p, "file", err)
+	}
+	return page{
+		name: "file", help: "[ ] switch   enter confirms   / filters   . hidden   q quits", plane: p,
+		draw: b.Draw,
+		offer: func(ev daifuku.Event) bool {
+			b.Offer(ev)
+			if path, confirmed, done := b.Result(); done {
+				if confirmed {
+					a.status = path
+				} else {
+					a.status = "cancelled"
+				}
+				b.Reset()
+			}
+			return true
+		},
+		close: b.Close,
 	}
 }
 
