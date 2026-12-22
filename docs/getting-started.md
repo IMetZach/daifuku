@@ -98,6 +98,7 @@ A wide character that a higher plane or a clip edge would cut in half is drawn a
 | `examples/paint` | Mouse painting (`WithMouse`) |
 | `examples/split` | Two planes that reflow on resize |
 | `examples/unicode` | Samples and `Screen.StringWidth` |
+| `examples/ui` | Shared primitives: panel, bar, checklist, progress, buttons, modal |
 
 ```bash
 go run ./examples/demo

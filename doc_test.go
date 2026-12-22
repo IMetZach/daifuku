@@ -79,7 +79,7 @@ func TestCoreDoesNotImportWidgets(t *testing.T) {
 	}
 	for name, f := range pkg.Files {
 		for _, imp := range f.Imports {
-			if strings.Contains(imp.Path.Value, "daifuku/widgets") {
+			if strings.Contains(imp.Path.Value, "daifuku/widgets") || strings.Contains(imp.Path.Value, "daifuku/ui") {
 				t.Fatalf("%s imports %s", name, imp.Path.Value)
 			}
 		}
