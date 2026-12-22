@@ -1,6 +1,6 @@
 # UI primitives
 
-Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, and a modal overlay. The core module does not import this package.
+Package `github.com/IMetZach/daifuku/ui` holds shared terminal widgets a program can compose: a titled panel, a full-width bar, a progress bar, a checklist, a button bar, a modal overlay, rectangle layout, and a scrolling viewport. The core module does not import this package.
 
 These primitives are independent of the notcurses-style set in [Widgets](widgets.md). Styles default to terminal attributes and the ANSI palette. Pass your own `Style` values for a theme. Mouse handling is opt-in: `Offer` ignores `MouseEvent` unless the screen was opened with `WithMouse`.
 
@@ -38,3 +38,26 @@ modal.Hide()
 ```
 
 `go run ./examples/ui` shows the set. Tab cycles focus. `m` opens the modal. `q` quits.
+
+## Layout
+
+`Split` divides a `Rect` with `Fixed`, `Percent`, and `Flex` tracks. `Min` and `Max` clamp a track. `gap` is the space between neighbors. Horizontal splits left to right; Vertical splits top to bottom. The math never allocates a plane. Integer leftover goes to flex tracks, then to percent tracks that fill the area, and the last track stays inside the rectangle.
+
+`Grid` takes `Rows` and `Cols`. `Gap` applies on an axis whose `RowGap` or `ColGap` is 0. `Cells` returns the track intersections. `Place` returns one rectangle per child, or every cell when `Children` is empty. A child may span tracks and nest another `Grid`.
+
+`NewLayout` creates child planes once. `Sync` (`SyncPlanes`) moves and resizes those planes in place. A collapsed rectangle is clipped outside the parent instead of closing the plane, so a later grow reuses it.
+
+```go
+rows := ui.Split(ui.Rect{W: w, H: h}, ui.Vertical, []ui.Constraint{
+    ui.Fixed(1), ui.Flex(1), ui.Fixed(1),
+}, 0)
+layout.Sync(rows)
+```
+
+## Viewport
+
+`NewViewport` draws on a plane the caller owns. `SetLines`, `SetSpans`, `AppendLine`, `Append`, and `Write` fill the buffer. `Wrap` breaks long lines. `Follow` pins the view to the newest line until the user scrolls. `MaxLines` drops the oldest lines. `Scrollbars` draws a track when content overflows.
+
+Arrows, `j`/`k`/`h`/`l`, Page Up, Page Down, Home, End, `g`, and `G` scroll. Left, Right, and Shift-Left or Shift-Right pan when wrap is off. The wheel scrolls only when the screen was opened with `WithMouse`. `Resize` re-clamps after the plane changes size. `Draw` clears the plane first.
+
+`go run ./examples/layout` splits a header, sidebar, log, and status line, then reflows those planes on resize.

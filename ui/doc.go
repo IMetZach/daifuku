@@ -2,6 +2,8 @@
 //
 // The core module does not import this package. Widgets draw on a plane
 // the caller owns, except Modal, which mounts one child plane on a Screen.
+// Layout splits rectangles and can keep child planes in sync on resize.
+// Viewport is a scrolling text view on a caller-owned plane.
 // Offer takes one event at a time. The caller decides when to Flush.
 // Mouse events are ignored unless the screen was opened with WithMouse.
 //
