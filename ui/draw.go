@@ -185,6 +185,39 @@ func inRect(r Rect, x, y int) bool {
 	return r.W > 0 && r.H > 0 && x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
 }
 
+func runeWidth(r rune) int {
+	w := daifuku.StringWidth(string(r))
+	if w < 1 {
+		return 0
+	}
+	return w
+}
+
+func runesWidth(rs []rune) int {
+	if len(rs) == 0 {
+		return 0
+	}
+	return daifuku.StringWidth(string(rs))
+}
+
+func hitRune(line []rune, x int) int {
+	if x < 0 {
+		return 0
+	}
+	cols := 0
+	for i, ch := range line {
+		w := runeWidth(ch)
+		if w < 1 {
+			w = 1
+		}
+		if x < cols+w {
+			return i
+		}
+		cols += w
+	}
+	return len(line)
+}
+
 func activateKey(k daifuku.Key) bool {
 	if k.Code == daifuku.KeyEnter {
 		return true
