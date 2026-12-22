@@ -5,6 +5,7 @@
 // Layout splits rectangles and can keep child planes in sync on resize.
 // Viewport is a scrolling text view on a caller-owned plane.
 // TextInput, Select, Toggle, and Form collect values on caller-owned planes.
+// Table is a scrolling grid with a sticky header, sort, and selection.
 // Offer takes one event at a time. The caller decides when to Flush.
 // Mouse events are ignored unless the screen was opened with WithMouse.
 //
