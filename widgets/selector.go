@@ -11,7 +11,9 @@ type SelectorItem struct {
 
 // SelectorOptions configures a Selector. A zero Style selects the widget
 // default. MaxDisplay limits how many items are shown at once; zero means
-// as many as fit. Selected is the initial index.
+// as many as fit. Selected is the initial index. HideBox skips the frame
+// so the list can sit inside an already-framed overlay; the zero value
+// keeps the current boxed look on a plane that is at least 4×4.
 type SelectorOptions struct {
 	Title         string
 	Secondary     string
@@ -19,6 +21,7 @@ type SelectorOptions struct {
 	Items         []SelectorItem
 	Selected      int
 	MaxDisplay    int
+	HideBox       bool
 	TitleStyle    daifuku.Style
 	Body          daifuku.Style
 	SelectedStyle daifuku.Style
@@ -26,7 +29,7 @@ type SelectorOptions struct {
 }
 
 // Selector is a single-choice list with a title, an optional secondary
-// line, and an optional footer.
+// line, and an optional footer. HideBox draws the list without a frame.
 //
 // Offer handles the arrows, Page Up, Page Down, Home, End, the scroll
 // wheel, and clicks on an item or a scroll arrow. The current item is the
@@ -254,6 +257,7 @@ func (s *Selector) offerMouse(me daifuku.MouseEvent) bool {
 }
 
 // Draw paints the frame, the visible items, and scroll arrows.
+// HideBox skips the frame and uses the full plane width for rows.
 func (s *Selector) Draw() {
 	if s == nil || s.plane == nil {
 		return
@@ -264,7 +268,7 @@ func (s *Selector) Draw() {
 	s.up = cellRect{}
 	s.down = cellRect{}
 	itemY, rows, x, iw := s.metrics()
-	boxed := w >= 4 && h >= 4
+	boxed := s.boxed()
 	if boxed {
 		drawBox(s.plane, 0, 0, w, h, s.opts.Box, s.opts.Title)
 	} else if s.opts.Title != "" && h > 0 {
@@ -317,12 +321,25 @@ func (s *Selector) window() int {
 	return rows
 }
 
+// boxed reports whether Draw paints a frame. HideBox keeps the list
+// unframed even when the plane is large enough for a box.
+func (s *Selector) boxed() bool {
+	if s == nil || s.opts.HideBox {
+		return false
+	}
+	w, h := 1, 1
+	if s.plane != nil {
+		w, h = s.plane.Size()
+	}
+	return w >= 4 && h >= 4
+}
+
 func (s *Selector) metrics() (itemY, rows, x, iw int) {
 	w, h := 1, 1
 	if s.plane != nil {
 		w, h = s.plane.Size()
 	}
-	boxed := w >= 4 && h >= 4
+	boxed := s.boxed()
 	itemY = 0
 	rows = h
 	x = 0

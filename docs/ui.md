@@ -12,6 +12,8 @@ These primitives are independent of the notcurses-style set in [Widgets](widgets
 
 `Bar` fills one row. `Left`, `Middle`, and `Right` are status segments. `Items` are interactive labels with an active highlight. Left and Right move, Enter or Space chooses, and a click does the same when mouse tracking is on. Use one bar for a top menu and another for a bottom status line.
 
+`Left()`, `Middle()`, `Right()`, `Items()`, and `Active()` read the live segments, labels, and highlight. `Style()`, `ActiveSt()`, and `Disabled()` return the resolved styles. `Options()` is a snapshot a caller can pass to `NewBar` after a theme change, replacing the style fields and keeping the same text, items, and active index.
+
 ## ProgressBar
 
 `Set` takes a fraction from 0 to 1. `SetCount` takes current and total. `ShowPercent` and `Status` label the bar. `SetIndeterminate` draws a moving block whose position comes from `SetTick`. Drive that tick from `TickEvent` after `Open` with `WithTick`; without that option the screen does not emit ticks.
