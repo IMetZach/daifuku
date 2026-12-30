@@ -68,6 +68,44 @@ func TestReaderEditAndBuffer(t *testing.T) {
 	}
 }
 
+func TestReaderPassKeysLeavesHostChords(t *testing.T) {
+	_, p, _ := openWidgets(t, 20, 4, false)
+	rd, err := NewReader(p, ReaderOptions{
+		PassKeys: []daifuku.Key{{Code: daifuku.KeyRune, Rune: 'k', Mod: daifuku.ModCtrl}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeRunes(rd, "hello")
+	rd.Offer(keyRune('a', daifuku.ModCtrl))
+	if rd.Offer(keyRune('k', daifuku.ModCtrl)) {
+		t.Fatal("ctrl-k should be left for the host")
+	}
+	if rd.Text() != "hello" {
+		t.Fatalf("passed ctrl-k edited %q", rd.Text())
+	}
+	rd.Offer(keyRune('e', daifuku.ModCtrl))
+	if !rd.Offer(keyRune('u', daifuku.ModCtrl)) {
+		t.Fatal("ctrl-u should still kill")
+	}
+	if rd.Text() != "" {
+		t.Fatalf("ctrl-u %q", rd.Text())
+	}
+
+	def, err := NewReader(p, ReaderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeRunes(def, "hello")
+	def.Offer(keyRune('a', daifuku.ModCtrl))
+	if !def.Offer(keyRune('k', daifuku.ModCtrl)) {
+		t.Fatal("default ctrl-k")
+	}
+	if def.Text() != "" {
+		t.Fatalf("default kill %q", def.Text())
+	}
+}
+
 func TestReaderWrapAndWide(t *testing.T) {
 	_, p, _ := openWidgets(t, 4, 4, false)
 	rd, err := NewReader(p, ReaderOptions{})

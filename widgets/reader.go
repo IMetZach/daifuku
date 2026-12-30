@@ -10,10 +10,15 @@ import (
 // ReaderOptions configures a Reader. Lines wrap unless NoWrap is set, in
 // which case the view scrolls horizontally. A zero Style selects the
 // widget default: plain text and a reversed cursor cell.
+//
+// PassKeys lists keys that Offer leaves unconsumed so a host can handle
+// them. An empty list keeps the usual editing keys, including Ctrl-K
+// kill-to-end.
 type ReaderOptions struct {
-	NoWrap bool
-	Text   daifuku.Style
-	Cursor daifuku.Style
+	NoWrap   bool
+	Text     daifuku.Style
+	Cursor   daifuku.Style
+	PassKeys []daifuku.Key
 }
 
 // Reader is a multi-line text field.
@@ -22,6 +27,8 @@ type ReaderOptions struct {
 // End, Page Up, and Page Down move. Ctrl-A and Ctrl-E jump within the line,
 // Ctrl-Left and Ctrl-Right (and Alt-b, Alt-f) move by words, and Ctrl-K,
 // Ctrl-U, and Ctrl-W delete to the end, to the start, and the previous word.
+// PassKeys leaves listed keys unconsumed so a host can handle them; the
+// default still treats Ctrl-K as kill-to-end.
 // Backspace and Delete remove one character and join lines at the edges.
 // A click moves the cursor when mouse tracking is on. Draw also parks the
 // hardware cursor on the screen.
@@ -54,6 +61,7 @@ func NewReader(plane *daifuku.Plane, opts ReaderOptions) (*Reader, error) {
 		pref:  -1,
 	}
 	r.opts.Cursor = defaultStyle(opts.Cursor, daifuku.Style{}.WithAttr(daifuku.Reverse))
+	r.opts.PassKeys = append([]daifuku.Key(nil), opts.PassKeys...)
 	return r, nil
 }
 
@@ -127,6 +135,9 @@ func (r *Reader) Offer(ev daifuku.Event) bool {
 }
 
 func (r *Reader) offerKey(k daifuku.Key) bool {
+	if passKey(r.opts.PassKeys, k) {
+		return false
+	}
 	if k.IsCtrl('a') {
 		r.col = 0
 		r.pref = 0

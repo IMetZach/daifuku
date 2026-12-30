@@ -13,7 +13,7 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | Widget | notcurses | What it does |
 | --- | --- | --- |
 | `Menu` | ncmenu | Bar of sections. Down or a click unrolls one. Arrows move. Shortcuts and a click choose an item. Enter is left for the application. |
-| `Selector` | ncselector | One choice from a list, with a title, a secondary line, a footer, and scroll arrows. |
+| `Selector` | ncselector | One choice from a list, with a title, a secondary line, a footer, and scroll arrows. `SetItems` replaces the list and keeps the current option when it is still present. |
 | `MultiSelector` | ncmultiselector | The same list with checkboxes. Space toggles. `MaxSelected` caps how many can be checked. |
 | `Reel` | ncreel | Tablets stacked on the plane. Up and Down spin. `Circular` wraps. |
 | `Tree` | nctree | Outline. Right expands or steps in. Left collapses or steps out. `/` searches. `n` and `N` walk matches. |
@@ -21,9 +21,9 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | `Progbar` | ncprogbar | A fraction from 0 to 1, horizontal or vertical, from either end. Partial cells use block glyphs. |
 | `Plot`, `IntPlot` | ncdplot, ncuplot | Float and int64 samples. Eighths, halves, quadrants, sextants, braille, and a pixel blitter. Bars, or a line where the blitter can place a mark that is not stuck to the bottom of the cell. |
 | `Visual` | ncvisual | A picture on a plane. PNG, JPEG, GIF, WebP, BMP, and TIFF. Pixel protocol when the screen has one, otherwise half, quadrant, sextant, or braille. GIF and video advance only when the application calls `Step`. |
-| `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. |
+| `Reader` | ncreader | Multi-line editing. Arrows, Home, End, word motion, Ctrl-A/E/K/U/W, paste, and a click to place the cursor. `PassKeys` leaves listed chords for the host; Ctrl-K stays kill-to-end by default. |
 | `FDPlane`, `Subprocess` | ncfdplane, ncsubproc | A goroutine copies an `*os.File`, or a child process, into the plane. Combined stdout and stderr is the default. `Wait`, `Done`, `ExitCode`, `ExitState`, `Pid`, `Signal`, `Terminate`, and `Kill` report and control the child. `Close` still kills. `CloseGraceful(timeout)` asks first. Optional `Stdin` and `SeparateStderr`. On Windows, signals other than Kill may act as Kill. `os/exec` covers Unix and Windows, so there is no build tag. |
-| `FileBrowser` | — | Directory listing and path picker. Enter a subdirectory, open the parent, filter by name, toggle hidden files, and confirm or cancel a file, a directory, or either. Size and time columns drop on a narrow plane. |
+| `FileBrowser` | — | Directory listing and path picker. Enter a subdirectory, open the parent, filter by name, toggle hidden files, and confirm or cancel a file, a directory, or either. `Focus(name)` highlights a listed row, including directories and `..`. Size and time columns drop on a narrow plane. |
 
 `go run ./examples/widgets` shows the set. `[` and `]` change pages. The tour opens the screen with `WithMouse(MouseButtons)`. `go run ./examples/files` is a standalone picker. `go run ./examples/subprocess` runs a child and shows its pid and exit status.
 

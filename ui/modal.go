@@ -5,22 +5,39 @@ import "github.com/IMetZach/daifuku"
 // ModalOptions configures a Modal overlay. Width and Height of 0 pick a
 // default size that fits the screen. The overlay is centered until Place
 // pins it. Title is drawn by Draw on the overlay plane.
+//
+// Panel holds optional frame and fill styles. A zero Panel keeps the
+// default focused panel: a single-line box, a bold reverse title, and a
+// zero fill. Title on ModalOptions is the overlay title; Panel.Title is
+// used only when ModalOptions.Title is empty. Draw always paints the
+// focused styles, matching the previous default.
 type ModalOptions struct {
 	Title  string
 	Width  int
 	Height int
 	Z      int
+	Panel  PanelOptions
 }
 
-// Modal is one child plane on a Screen, centered or positioned.
+// Modal is one overlay plane on a Screen, centered or positioned, plus an
+// inner content plane clipped to the panel's InnerRect.
 //
-// Show mounts the plane if it is not already mounted. Hide closes it.
-// Resize and ResizeTo remount at the new geometry and close the previous
-// plane first. Draw never calls NewPlane. Close is Hide.
+// Show mounts the overlay if it is not already mounted and creates the
+// content plane as a child of that overlay. Hide closes both planes. A
+// later Show mounts new planes. Resize and ResizeTo remount at the new
+// geometry and close the previous planes first, so Plane and Content
+// return new handles after a remount. While the overlay stays mounted at
+// the same size and origin, Show reuses both handles. Draw never calls
+// NewPlane. Close is Hide.
+//
+// The content plane is passthrough and matches InnerRect, so a child
+// cannot paint over the frame. Callers that still draw on Plane inside
+// InnerRect keep working: undrawn content cells show the overlay.
 type Modal struct {
 	scr     *daifuku.Screen
 	opts    ModalOptions
 	plane   *daifuku.Plane
+	content *daifuku.Plane
 	visible bool
 	sw, sh  int
 	placed  bool
@@ -43,7 +60,7 @@ func (m *Modal) Screen() *daifuku.Screen {
 	return m.scr
 }
 
-// Plane is the mounted child, or nil while hidden.
+// Plane is the mounted overlay, or nil while hidden.
 func (m *Modal) Plane() *daifuku.Plane {
 	if m == nil || !m.visible {
 		return nil
@@ -51,18 +68,46 @@ func (m *Modal) Plane() *daifuku.Plane {
 	return m.plane
 }
 
+// Content is the inner plane clipped to InnerRect, or nil while hidden.
+//
+// The handle is stable while the overlay stays mounted at the same
+// geometry. Hide closes it. Resize, ResizeTo, Place, and Center remount
+// a visible overlay and replace the handle. Re-read Content after those
+// calls. Draw does not create or replace the plane.
+func (m *Modal) Content() *daifuku.Plane {
+	if m == nil || !m.visible {
+		return nil
+	}
+	return m.content
+}
+
 // Title is the overlay title.
 func (m *Modal) Title() string {
 	if m == nil {
 		return ""
 	}
-	return m.opts.Title
+	return m.overlayTitle()
 }
 
 // SetTitle replaces the overlay title.
 func (m *Modal) SetTitle(title string) {
 	if m != nil {
 		m.opts.Title = title
+	}
+}
+
+// SetPanel replaces the frame and fill styles. A visible overlay uses
+// them on the next Draw. InnerRect and the content plane follow Border.
+func (m *Modal) SetPanel(opts PanelOptions) {
+	if m == nil {
+		return
+	}
+	m.opts.Panel = opts
+	if m.visible {
+		m.syncContent()
+		if m.plane != nil {
+			m.plane.SetBase(m.baseStyle())
+		}
 	}
 }
 
@@ -104,7 +149,8 @@ func (m *Modal) Show() {
 	m.mount(w, h)
 }
 
-// Hide closes the overlay plane. A later Show mounts a new one.
+// Hide closes the overlay plane and its content plane. A later Show
+// mounts new ones.
 func (m *Modal) Hide() {
 	if m == nil {
 		return
@@ -128,7 +174,8 @@ func (m *Modal) Resize() {
 }
 
 // ResizeTo remounts a visible overlay as if the screen were w by h.
-// The previous plane is closed before a new one is created.
+// The previous overlay and content planes are closed before new ones
+// are created.
 func (m *Modal) ResizeTo(w, h int) {
 	if m == nil {
 		return
@@ -155,6 +202,7 @@ func (m *Modal) mount(sw, sh int) {
 		ox, oy := m.plane.Origin()
 		if pw == w && ph == h && ox == x && oy == y {
 			m.plane.Raise()
+			m.syncContent()
 			return
 		}
 		m.unmount()
@@ -163,9 +211,10 @@ func (m *Modal) mount(sw, sh int) {
 	if p == nil {
 		m.visible = false
 		m.plane = nil
+		m.content = nil
 		return
 	}
-	p.SetBase(daifuku.Style{})
+	p.SetBase(m.baseStyle())
 	if m.opts.Z != 0 {
 		p.SetZ(m.opts.Z)
 	} else {
@@ -173,6 +222,7 @@ func (m *Modal) mount(sw, sh int) {
 	}
 	m.plane = p
 	m.visible = true
+	m.syncContent()
 }
 
 func (m *Modal) unmount() {
@@ -180,6 +230,7 @@ func (m *Modal) unmount() {
 		m.plane.Close()
 		m.plane = nil
 	}
+	m.content = nil
 	m.visible = false
 }
 
@@ -238,27 +289,87 @@ func (m *Modal) geometry(sw, sh int) (x, y, w, h int) {
 	return x, y, w, h
 }
 
+func (m *Modal) overlayTitle() string {
+	if m.opts.Title != "" {
+		return m.opts.Title
+	}
+	return m.opts.Panel.Title
+}
+
+func (m *Modal) panelOptions() PanelOptions {
+	opts := m.opts.Panel
+	opts.Title = m.overlayTitle()
+	opts.Focused = true
+	return opts
+}
+
+func (m *Modal) baseStyle() daifuku.Style {
+	if m.opts.Panel.Fill != (daifuku.Style{}) {
+		return m.opts.Panel.Fill
+	}
+	return daifuku.Style{}
+}
+
+func (m *Modal) panel() *Panel {
+	if m == nil || m.plane == nil {
+		return nil
+	}
+	p, err := NewPanel(m.plane, m.panelOptions())
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
 // InnerRect is the content rectangle of a Panel drawn on the overlay.
 // A hidden modal returns an empty rectangle.
 func (m *Modal) InnerRect() Rect {
-	if m == nil || m.plane == nil {
-		return Rect{}
-	}
-	p, err := NewPanel(m.plane, PanelOptions{Title: m.opts.Title, Focused: true})
-	if err != nil {
+	p := m.panel()
+	if p == nil {
 		return Rect{}
 	}
 	return p.InnerRect()
 }
 
+func (m *Modal) syncContent() {
+	if m == nil || m.plane == nil {
+		m.content = nil
+		return
+	}
+	in := m.InnerRect()
+	w, h := in.W, in.H
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	if m.content != nil {
+		if _, ok := m.content.Cell(0, 0); ok {
+			m.content.Move(in.X, in.Y)
+			m.content.Resize(w, h)
+			m.content.Raise()
+			return
+		}
+		m.content = nil
+	}
+	ch := m.plane.NewPlane(in.X, in.Y, w, h)
+	if ch == nil {
+		return
+	}
+	ch.Raise()
+	m.content = ch
+}
+
 // Draw paints a focused titled panel on the overlay plane. A hidden
-// modal draws nothing and does not create a plane.
+// modal draws nothing and does not create a plane. Frame and fill
+// styles come from ModalOptions.Panel.
 func (m *Modal) Draw() {
 	if m == nil || !m.visible || m.plane == nil {
 		return
 	}
-	panel, err := NewPanel(m.plane, PanelOptions{Title: m.opts.Title, Focused: true})
-	if err != nil {
+	panel := m.panel()
+	if panel == nil {
 		return
 	}
 	panel.Draw()

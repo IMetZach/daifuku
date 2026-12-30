@@ -11,6 +11,10 @@ import (
 // widget default. Mask, when non-zero, draws that rune in place of each
 // stored character. MaxLen of 0 is unlimited. Validate runs on Validate
 // and on Form submit.
+//
+// PassKeys lists keys that Offer leaves unconsumed so a host can handle
+// them. An empty list keeps the usual editing keys, including Ctrl-K
+// kill-to-end.
 type TextInputOptions struct {
 	Placeholder      string
 	Value            string
@@ -21,6 +25,7 @@ type TextInputOptions struct {
 	FocusStyle       daifuku.Style
 	PlaceholderStyle daifuku.Style
 	ErrorStyle       daifuku.Style
+	PassKeys         []daifuku.Key
 }
 
 // TextInput is a one-line editor on a plane the caller owns.
@@ -28,7 +33,9 @@ type TextInputOptions struct {
 // Printable keys and PasteEvent insert. Left, Right, Home, End, Ctrl-A,
 // and Ctrl-E move. Ctrl-Left, Ctrl-Right, Alt-b, and Alt-f move by words.
 // Ctrl-K, Ctrl-U, and Ctrl-W delete to the end, to the start, and the
-// previous word. Backspace and Delete remove one character. The view
+// previous word. PassKeys leaves listed keys unconsumed so a host can
+// handle them; the default still treats Ctrl-K as kill-to-end.
+// Backspace and Delete remove one character. The view
 // scrolls horizontally so the cursor stays visible. A click places the
 // cursor when mouse tracking is on. Enter and Tab are left for the
 // caller. Draw parks the hardware cursor while focused.
@@ -62,6 +69,7 @@ func newTextInput(opts TextInputOptions) *TextInput {
 	if t.opts.MaxLen < 0 {
 		t.opts.MaxLen = 0
 	}
+	t.opts.PassKeys = append([]daifuku.Key(nil), opts.PassKeys...)
 	t.SetValue(opts.Value)
 	t.def = append([]rune(nil), t.value...)
 	return t
@@ -174,6 +182,9 @@ func (t *TextInput) Offer(ev daifuku.Event) bool {
 }
 
 func (t *TextInput) offerKey(k daifuku.Key) bool {
+	if passKey(t.opts.PassKeys, k) {
+		return false
+	}
 	if k.IsCtrl('a') {
 		t.col = 0
 		return true

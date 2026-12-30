@@ -130,6 +130,61 @@ func TestSelectorMouse(t *testing.T) {
 	}
 }
 
+func TestSelectorSetItemsKeepsSelectionAndScroll(t *testing.T) {
+	_, p, _ := openWidgets(t, 32, 12, false)
+	s, err := NewSelector(p, sampleSelector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Offer(keyCode(daifuku.KeyEnd))
+	s.Draw()
+	if got, _ := s.Selected(); got.Option != "Elder" {
+		t.Fatalf("end %s", got.Option)
+	}
+	top := s.top
+	if top == 0 {
+		t.Fatal("expected a scrolled view")
+	}
+	s.SetItems([]SelectorItem{
+		{Option: "Cherry", Desc: "tart"},
+		{Option: "Date", Desc: "sweet"},
+		{Option: "Elder", Desc: "dark"},
+		{Option: "Fig", Desc: "soft"},
+	})
+	got, ok := s.Selected()
+	if !ok || got.Option != "Elder" {
+		t.Fatalf("kept selection %+v", got)
+	}
+	if s.top == 0 {
+		t.Fatalf("scroll reset to 0, was %d", top)
+	}
+	s.Draw()
+	if strings.Contains(planeText(p), "Apple") {
+		t.Fatalf("filtered list still shows Apple\n%s", planeText(p))
+	}
+
+	s.SetItems([]SelectorItem{
+		{Option: "Apple"},
+		{Option: "Berry"},
+	})
+	got, ok = s.Selected()
+	if !ok || got.Option != "Berry" {
+		t.Fatalf("clamped selection %+v", got)
+	}
+
+	s.SetItems(nil)
+	if _, ok := s.Selected(); ok {
+		t.Fatal("empty items")
+	}
+	s.SetItems([]SelectorItem{{Option: "Cherry"}, {Option: "Date"}})
+	if got, _ = s.Selected(); got.Option != "Cherry" {
+		t.Fatalf("first after empty %s", got.Option)
+	}
+
+	var nilSel *Selector
+	nilSel.SetItems([]SelectorItem{{Option: "x"}})
+}
+
 func TestSelectorIgnoresMouseWhenDisabled(t *testing.T) {
 	_, p, _ := openWidgets(t, 24, 10, false)
 	s, err := NewSelector(p, sampleSelector())

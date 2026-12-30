@@ -26,12 +26,22 @@ Buttons sit in a horizontal row. Tab, Shift-Tab, Left, and Right move. Enter and
 
 ## Modal
 
-`Modal` owns one child plane on a `Screen`. `Show` mounts it centered, or at the origin set by `Place`. `Hide` closes the plane. `Resize` remounts a visible overlay for the current screen size and closes the previous plane first. `Draw` paints a titled panel and never calls `NewPlane`.
+`Modal` owns an overlay plane on a `Screen` and an inner content plane clipped to the panel's `InnerRect`. `Show` mounts both, centered or at the origin set by `Place`. `Hide` closes both. `Resize` remounts a visible overlay for the current screen size and closes the previous planes first, so `Plane` and `Content` return new handles after a remount. While the overlay stays mounted at the same geometry, `Show` reuses both handles. `Draw` paints a titled panel and never calls `NewPlane`.
+
+`ModalOptions.Panel` takes the same frame and fill styles as `PanelOptions`. A zero `Panel` keeps the default focused box. `SetPanel` replaces those styles on a live overlay. Draw content on `Content()` so it cannot cover the frame. Drawing on `Plane` inside `InnerRect` still works: the content plane is passthrough.
 
 ```go
-modal, err := ui.NewModal(scr, ui.ModalOptions{Title: "Confirm", Width: 36, Height: 8})
+fill := daifuku.Style{}.WithBG(daifuku.Indexed(daifuku.Blue))
+border := daifuku.Style{}.WithFG(daifuku.Indexed(daifuku.Cyan)).WithAttr(daifuku.Bold)
+modal, err := ui.NewModal(scr, ui.ModalOptions{
+    Title: "Confirm", Width: 36, Height: 8,
+    Panel: ui.PanelOptions{Fill: fill, FocusBorder: border},
+})
 modal.Show()
 modal.Draw()
+if body := modal.Content(); body != nil {
+    body.SetString(0, 0, "Save changes?", daifuku.Style{})
+}
 // after a ResizeEvent:
 modal.Resize()
 modal.Hide()
@@ -64,7 +74,7 @@ Arrows, `j`/`k`/`h`/`l`, Page Up, Page Down, Home, End, `g`, and `G` scroll. Lef
 
 ## TextInput
 
-`NewTextInput` draws one line on a plane the caller owns. `Placeholder` shows while the value is empty. `Mask` draws one rune in place of each character. `MaxLen` of 0 is unlimited. Printable keys and paste insert. Editing keys match `widgets.Reader`: arrows, Home, End, Ctrl-A/E/K/U/W, word motion, Backspace, and Delete. The view scrolls horizontally. Enter and Tab are left for the caller. A click places the cursor when mouse tracking is on.
+`NewTextInput` draws one line on a plane the caller owns. `Placeholder` shows while the value is empty. `Mask` draws one rune in place of each character. `MaxLen` of 0 is unlimited. Printable keys and paste insert. Editing keys match `widgets.Reader`: arrows, Home, End, Ctrl-A/E/K/U/W, word motion, Backspace, and Delete. `PassKeys` lists chords that `Offer` leaves unconsumed so a host can handle them; the default still treats Ctrl-K as kill-to-end. The view scrolls horizontally. Enter and Tab are left for the caller. A click places the cursor when mouse tracking is on.
 
 `Value`, `SetValue`, `Validate`, `Focused`, and `SetFocused` read and write the field. A zero `Style` uses the widget default.
 

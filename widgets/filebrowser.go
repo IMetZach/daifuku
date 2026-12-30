@@ -73,9 +73,10 @@ type FileBrowserOptions struct {
 // instead, and Enter on ".." opens the parent. Space confirms the current
 // directory in directory and both modes. Slash starts a live name filter.
 // Period toggles hidden files when the filter is not accepting characters.
-// Escape cancels, or clears an active filter first. A click selects a row,
-// a second click on the same row activates it, and the wheel moves the
-// highlight, when mouse tracking is on.
+// Escape cancels, or clears an active filter first. Focus highlights a
+// named row in the current listing, including directories and "..". A
+// click selects a row, a second click on the same row activates it, and
+// the wheel moves the highlight, when mouse tracking is on.
 type FileBrowser struct {
 	plane     *daifuku.Plane
 	opts      FileBrowserOptions
@@ -160,6 +161,24 @@ func (b *FileBrowser) Path() string {
 		return ""
 	}
 	return b.cwd
+}
+
+// Focus highlights the named row in the current listing. Directory
+// names and the ".." parent entry are included. It returns false when
+// the name is not in the current view, including when a live filter
+// hid that row. The listing is not reloaded.
+func (b *FileBrowser) Focus(name string) bool {
+	if b == nil {
+		return false
+	}
+	for i, e := range b.view {
+		if e.Name == name {
+			b.index = i
+			b.top = reveal(b.index, b.top, b.viewHeight(), len(b.view))
+			return true
+		}
+	}
+	return false
 }
 
 // Selected is the highlighted listing entry.
@@ -618,13 +637,7 @@ func (b *FileBrowser) applyView() {
 }
 
 func (b *FileBrowser) focusName(name string) {
-	for i, e := range b.view {
-		if e.Name == name {
-			b.index = i
-			b.top = reveal(b.index, b.top, b.viewHeight(), len(b.view))
-			return
-		}
-	}
+	b.Focus(name)
 }
 
 func (b *FileBrowser) viewHeight() int {
