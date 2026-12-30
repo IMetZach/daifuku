@@ -258,6 +258,8 @@ func (s *Selector) offerMouse(me daifuku.MouseEvent) bool {
 
 // Draw paints the frame, the visible items, and scroll arrows.
 // HideBox skips the frame and uses the full plane width for rows.
+// When the list can scroll and there is no frame, the last column is
+// reserved for the arrows so they do not cover item text.
 func (s *Selector) Draw() {
 	if s == nil || s.plane == nil {
 		return
@@ -282,14 +284,29 @@ func (s *Selector) Draw() {
 		s.index = clamp(s.index, 0, len(s.items)-1)
 		s.top = reveal(s.index, s.top, rows, len(s.items))
 	}
+	itemW := iw
+	// Unboxed rows share the last plane column with the scroll arrows.
+	// Reserve that column only while the list can scroll so descriptions
+	// are not overwritten. A boxed selector already draws arrows on the
+	// frame, so its inner width stays the same.
+	if !boxed && len(s.items) > rows && rows > 0 {
+		if iw > 1 {
+			itemW = iw - 1
+		} else {
+			itemW = 0
+		}
+	}
 	for i := 0; i < rows && s.top+i < len(s.items); i++ {
 		it := s.items[s.top+i]
 		st := s.opts.Body
 		if s.top+i == s.index {
 			st = s.opts.SelectedStyle
 		}
-		put(s.plane, x, itemY+i, itemLine(it.Option, it.Desc, iw), st)
-		s.rows = append(s.rows, cellRect{x: x, y: itemY + i, w: iw, h: 1, index: s.top + i})
+		put(s.plane, x, itemY+i, itemLine(it.Option, it.Desc, itemW), st)
+		if itemW < iw {
+			put(s.plane, x+itemW, itemY+i, " ", st)
+		}
+		s.rows = append(s.rows, cellRect{x: x, y: itemY + i, w: itemW, h: 1, index: s.top + i})
 	}
 	if s.opts.Footer != "" {
 		fy := h - 1
