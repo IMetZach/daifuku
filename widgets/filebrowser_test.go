@@ -484,17 +484,62 @@ func sprintfName(i int) string {
 	return "file-" + string(rune('a'+i/10)) + string(rune('0'+i%10)) + ".txt"
 }
 
+func TestFileBrowserFocus(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "note.txt"), "n")
+	_, p, _ := openWidgets(t, 40, 10, false)
+	b, err := NewFileBrowser(p, FileBrowserOptions{Root: dir, HideMeta: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.Focus("..") {
+		t.Fatal("parent entry")
+	}
+	if e, _ := b.Selected(); e.Name != ".." {
+		t.Fatalf("focused %s", e.Name)
+	}
+	if !b.Focus("pkg") {
+		t.Fatal("directory row")
+	}
+	if e, _ := b.Selected(); e.Name != "pkg" || !e.IsDir {
+		t.Fatalf("dir %+v", e)
+	}
+	if !b.Focus("note.txt") {
+		t.Fatal("file row")
+	}
+	if e, _ := b.Selected(); e.Name != "note.txt" {
+		t.Fatalf("file %s", e.Name)
+	}
+	if b.Focus("missing") {
+		t.Fatal("missing name")
+	}
+	if e, _ := b.Selected(); e.Name != "note.txt" {
+		t.Fatalf("missing should leave selection, got %s", e.Name)
+	}
+	if !b.Offer(keyRune('/', 0)) {
+		t.Fatal("slash")
+	}
+	b.Offer(keyRune('z', 0))
+	if b.Focus("note.txt") {
+		t.Fatal("filtered-out name")
+	}
+	if !b.Focus("..") {
+		t.Fatal("parent stays listed while filtering")
+	}
+	var nilBrowser *FileBrowser
+	if nilBrowser.Focus("..") {
+		t.Fatal("nil focus")
+	}
+}
+
 func focusName(t *testing.T, b *FileBrowser, name string) {
 	t.Helper()
-	b.Offer(keyCode(daifuku.KeyHome))
-	for i := 0; i < 64; i++ {
-		e, ok := b.Selected()
-		if ok && e.Name == name {
-			return
-		}
-		b.Offer(keyCode(daifuku.KeyDown))
+	if !b.Focus(name) {
+		t.Fatalf("could not focus %s", name)
 	}
-	t.Fatalf("could not focus %s", name)
 }
 
 func denyRead(t *testing.T, path string) {

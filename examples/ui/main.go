@@ -282,12 +282,14 @@ func (a *app) draw() {
 	a.status.Draw()
 	if a.modal.Visible() {
 		a.modal.Draw()
-		p := a.modal.Plane()
-		in := a.modal.InnerRect()
-		if p != nil && in.H > 0 {
-			p.SetString(in.X, in.Y, "Shared daifuku primitives.", daifuku.Style{})
-			if in.H > 2 {
-				p.SetString(in.X, in.Y+2, "Esc or m closes.", daifuku.Style{}.WithAttr(daifuku.Dim))
+		body := a.modal.Content()
+		if body != nil {
+			_, h := body.Size()
+			if h > 0 {
+				body.SetString(0, 0, "Shared daifuku primitives.", daifuku.Style{})
+			}
+			if h > 2 {
+				body.SetString(0, 2, "Esc or m closes.", daifuku.Style{}.WithAttr(daifuku.Dim))
 			}
 		}
 	}

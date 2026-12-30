@@ -131,6 +131,46 @@ func TestTextInputMouse(t *testing.T) {
 	}
 }
 
+func TestTextInputPassKeysLeavesHostChords(t *testing.T) {
+	_, p, _ := openUI(t, 16, 1, false)
+	in, err := NewTextInput(p, TextInputOptions{
+		Value:    "hello world",
+		PassKeys: []daifuku.Key{{Code: daifuku.KeyRune, Rune: 'k', Mod: daifuku.ModCtrl}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Offer(keyRuneCtrl('a'))
+	if in.Offer(keyRuneCtrl('k')) {
+		t.Fatal("ctrl-k should be left for the host")
+	}
+	if in.Value() != "hello world" {
+		t.Fatalf("passed ctrl-k edited %q", in.Value())
+	}
+	if in.Offer(keyRuneCtrl('K')) {
+		t.Fatal("ctrl-K should match the listed chord")
+	}
+	in.Offer(keyRuneCtrl('e'))
+	if !in.Offer(keyRuneCtrl('u')) {
+		t.Fatal("ctrl-u should still kill")
+	}
+	if in.Value() != "" {
+		t.Fatalf("ctrl-u %q", in.Value())
+	}
+
+	def, err := NewTextInput(p, TextInputOptions{Value: "hello world"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.Offer(keyRuneCtrl('a'))
+	if !def.Offer(keyRuneCtrl('k')) {
+		t.Fatal("default ctrl-k")
+	}
+	if def.Value() != "" {
+		t.Fatalf("default kill %q", def.Value())
+	}
+}
+
 func keyRuneCtrl(r rune) daifuku.KeyEvent {
 	return daifuku.KeyEvent{Key: daifuku.Key{Code: daifuku.KeyRune, Rune: r, Mod: daifuku.ModCtrl}}
 }

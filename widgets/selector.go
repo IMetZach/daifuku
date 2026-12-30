@@ -30,7 +30,8 @@ type SelectorOptions struct {
 //
 // Offer handles the arrows, Page Up, Page Down, Home, End, the scroll
 // wheel, and clicks on an item or a scroll arrow. The current item is the
-// selection; Enter is not consumed.
+// selection; Enter is not consumed. SetItems replaces the list and keeps
+// the current option when it is still present.
 type Selector struct {
 	plane *daifuku.Plane
 	opts  SelectorOptions
@@ -74,6 +75,37 @@ func (s *Selector) Close() {
 		return
 	}
 	s.rows = nil
+}
+
+// SetItems replaces the item slice and clamps the selection.
+// When the previously selected option is still present, that option
+// stays selected. The scroll position is kept when it still shows the
+// selection; otherwise the view moves just enough to reveal it.
+// An empty slice clears the selection.
+func (s *Selector) SetItems(items []SelectorItem) {
+	if s == nil {
+		return
+	}
+	prev, had := s.Selected()
+	prevTop := s.top
+	s.items = append([]SelectorItem(nil), items...)
+	if len(s.items) == 0 {
+		s.index = 0
+		s.top = 0
+		return
+	}
+	if had {
+		for i, it := range s.items {
+			if it.Option != prev.Option {
+				continue
+			}
+			s.index = i
+			s.top = reveal(s.index, prevTop, s.window(), len(s.items))
+			return
+		}
+	}
+	s.index = clamp(s.index, 0, len(s.items)-1)
+	s.top = reveal(s.index, prevTop, s.window(), len(s.items))
 }
 
 // Add appends an item.

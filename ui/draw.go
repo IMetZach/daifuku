@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/IMetZach/daifuku"
 )
@@ -172,6 +173,31 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
+}
+
+func passKey(keys []daifuku.Key, k daifuku.Key) bool {
+	for _, want := range keys {
+		if samePassKey(want, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func samePassKey(want, got daifuku.Key) bool {
+	if want.Code != got.Code || want.Mod != got.Mod {
+		return false
+	}
+	if want.Code != daifuku.KeyRune {
+		return true
+	}
+	if want.Rune == got.Rune {
+		return true
+	}
+	if want.Mod&daifuku.ModCtrl != 0 {
+		return unicode.ToLower(want.Rune) == unicode.ToLower(got.Rune)
+	}
+	return false
 }
 
 func defaultStyle(st, fallback daifuku.Style) daifuku.Style {

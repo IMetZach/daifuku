@@ -1,7 +1,8 @@
 // Package ui is a set of shared terminal widget primitives for daifuku.
 //
 // The core module does not import this package. Widgets draw on a plane
-// the caller owns, except Modal, which mounts one child plane on a Screen.
+// the caller owns, except Modal, which mounts an overlay plane and an
+// inner content plane on a Screen.
 // Layout splits rectangles and can keep child planes in sync on resize.
 // Viewport is a scrolling text view on a caller-owned plane.
 // TextInput, Select, Toggle, and Form collect values on caller-owned planes.
