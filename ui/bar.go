@@ -27,7 +27,8 @@ type BarOptions struct {
 // Draw fills the plane with the bar style, then writes the left, middle,
 // and right segments and any menu items. Left and Right move the active
 // item. Enter or Space chooses it. A click does the same when mouse
-// tracking is on.
+// tracking is on. Left, Middle, Right, Items, Active, and Options read
+// the live state so a caller can rebuild the bar after a theme change.
 type Bar struct {
 	plane  *daifuku.Plane
 	opts   BarOptions
@@ -66,11 +67,27 @@ func (b *Bar) Plane() *daifuku.Plane {
 	return b.plane
 }
 
+// Left is the current left status segment.
+func (b *Bar) Left() string {
+	if b == nil {
+		return ""
+	}
+	return b.opts.Left
+}
+
 // SetLeft replaces the left status segment.
 func (b *Bar) SetLeft(s string) {
 	if b != nil {
 		b.opts.Left = s
 	}
+}
+
+// Middle is the current middle status segment.
+func (b *Bar) Middle() string {
+	if b == nil {
+		return ""
+	}
+	return b.opts.Middle
 }
 
 // SetMiddle replaces the middle status segment.
@@ -80,11 +97,27 @@ func (b *Bar) SetMiddle(s string) {
 	}
 }
 
+// Right is the current right status segment.
+func (b *Bar) Right() string {
+	if b == nil {
+		return ""
+	}
+	return b.opts.Right
+}
+
 // SetRight replaces the right status segment.
 func (b *Bar) SetRight(s string) {
 	if b != nil {
 		b.opts.Right = s
 	}
+}
+
+// Items returns a copy of the current interactive labels.
+func (b *Bar) Items() []BarItem {
+	if b == nil {
+		return nil
+	}
+	return append([]BarItem(nil), b.items...)
 }
 
 // SetItems replaces the interactive labels. Active is clamped.
@@ -99,6 +132,46 @@ func (b *Bar) SetItems(items []BarItem) {
 	}
 	b.active = clamp(b.active, 0, len(b.items)-1)
 	b.skipDisabled(1)
+}
+
+// Style is the bar fill and segment style, including the widget default
+// when construction received a zero Style.
+func (b *Bar) Style() daifuku.Style {
+	if b == nil {
+		return daifuku.Style{}
+	}
+	return b.opts.Style
+}
+
+// ActiveSt is the highlighted item style, including the widget default
+// when construction received a zero ActiveSt.
+func (b *Bar) ActiveSt() daifuku.Style {
+	if b == nil {
+		return daifuku.Style{}
+	}
+	return b.opts.ActiveSt
+}
+
+// Disabled is the disabled item style, including the widget default
+// when construction received a zero Disabled style.
+func (b *Bar) Disabled() daifuku.Style {
+	if b == nil {
+		return daifuku.Style{}
+	}
+	return b.opts.Disabled
+}
+
+// Options returns a snapshot that rebuilds this bar on a plane.
+// Left, Middle, Right, Items, Active, and the resolved styles are the
+// live values. Chosen is runtime state and is not part of BarOptions.
+func (b *Bar) Options() BarOptions {
+	if b == nil {
+		return BarOptions{}
+	}
+	opts := b.opts
+	opts.Items = append([]BarItem(nil), b.items...)
+	opts.Active = b.active
+	return opts
 }
 
 // Active is the highlighted item index, or 0 when there are no items.

@@ -185,6 +185,84 @@ func TestSelectorSetItemsKeepsSelectionAndScroll(t *testing.T) {
 	nilSel.SetItems([]SelectorItem{{Option: "x"}})
 }
 
+func TestSelectorHideBoxUsesFullArea(t *testing.T) {
+	base := sampleSelector()
+	base.MaxDisplay = 0
+
+	_, boxedPlane, _ := openWidgets(t, 24, 10, false)
+	boxed, err := NewSelector(boxedPlane, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxed.Draw()
+	boxedText := planeText(boxedPlane)
+	if !strings.Contains(boxedText, "┌") || !strings.Contains(boxedText, "┘") {
+		t.Fatalf("default selector is not boxed\n%s", boxedText)
+	}
+	_, boxedRows, boxedX, boxedW := boxed.metrics()
+
+	_, p, _ := openWidgets(t, 24, 10, false)
+	opts := base
+	opts.HideBox = true
+	s, err := NewSelector(p, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Draw()
+	text := planeText(p)
+	if strings.Contains(text, "┌") || strings.Contains(text, "┐") || strings.Contains(text, "└") || strings.Contains(text, "┘") {
+		t.Fatalf("HideBox still drew a frame\n%s", text)
+	}
+	if !strings.Contains(text, "Fruit") || !strings.Contains(text, "Apple") || !strings.Contains(text, "pick one") {
+		t.Fatalf("HideBox content %q", text)
+	}
+	itemY, rows, x, iw := s.metrics()
+	if x != 0 || iw != 24 {
+		t.Fatalf("HideBox inner x=%d w=%d", x, iw)
+	}
+	if boxedX != 1 || boxedW != 22 {
+		t.Fatalf("boxed inner x=%d w=%d", boxedX, boxedW)
+	}
+	if rows <= boxedRows {
+		t.Fatalf("HideBox rows %d boxed rows %d", rows, boxedRows)
+	}
+	if itemY < 1 {
+		t.Fatalf("title and secondary should still occupy rows, itemY=%d", itemY)
+	}
+	row := planeRow(p, itemY)
+	if !strings.Contains(row, "Apple") {
+		t.Fatalf("first item row %q", row)
+	}
+	if cell, ok := p.Cell(0, itemY); !ok || cell.Rune != 'A' {
+		t.Fatalf("item should start at column 0, cell %+v ok=%v", cell, ok)
+	}
+
+	_, mousePlane, _ := openWidgets(t, 24, 10, true)
+	clicker, err := NewSelector(mousePlane, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clicker.Draw()
+	clickY, _, _, _ := clicker.metrics()
+	if !clicker.Offer(mouseAt(0, clickY+1, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("HideBox click")
+	}
+	got, _ := clicker.Selected()
+	if got.Option != "Berry" {
+		t.Fatalf("HideBox click selected %s", got.Option)
+	}
+
+	_, quiet, _ := openWidgets(t, 24, 10, false)
+	quietSel, err := NewSelector(quiet, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quietSel.Draw()
+	if quietSel.Offer(mouseAt(0, clickY+1, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("mouse handled while tracking is off")
+	}
+}
+
 func TestSelectorIgnoresMouseWhenDisabled(t *testing.T) {
 	_, p, _ := openWidgets(t, 24, 10, false)
 	s, err := NewSelector(p, sampleSelector())

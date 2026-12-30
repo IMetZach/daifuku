@@ -13,7 +13,7 @@ notcurses(3) lists these widgets. All of them are implemented. The behavior (key
 | Widget | notcurses | What it does |
 | --- | --- | --- |
 | `Menu` | ncmenu | Bar of sections. Down or a click unrolls one. Arrows move. Shortcuts and a click choose an item. Enter is left for the application. |
-| `Selector` | ncselector | One choice from a list, with a title, a secondary line, a footer, and scroll arrows. `SetItems` replaces the list and keeps the current option when it is still present. |
+| `Selector` | ncselector | One choice from a list, with a title, a secondary line, a footer, and scroll arrows. `SetItems` replaces the list and keeps the current option when it is still present. `HideBox` skips the frame so the list can fill a plane that is already inside a modal or panel. |
 | `MultiSelector` | ncmultiselector | The same list with checkboxes. Space toggles. `MaxSelected` caps how many can be checked. |
 | `Reel` | ncreel | Tablets stacked on the plane. Up and Down spin. `Circular` wraps. |
 | `Tree` | nctree | Outline. Right expands or steps in. Left collapses or steps out. `/` searches. `n` and `N` walk matches. |

@@ -74,6 +74,101 @@ func TestBarMenuKeysAndResize(t *testing.T) {
 	}
 }
 
+func TestBarGettersAndRebuild(t *testing.T) {
+	_, p, _ := openUI(t, 40, 1, false)
+	style := daifuku.Style{}.WithFG(daifuku.Indexed(daifuku.White)).WithBG(daifuku.Indexed(daifuku.Blue))
+	activeSt := daifuku.Style{}.WithAttr(daifuku.Bold)
+	disabled := daifuku.Style{}.WithAttr(daifuku.Dim)
+	bar, err := NewBar(p, BarOptions{
+		Left:     "left",
+		Middle:   "mid",
+		Right:    "right",
+		Items:    []BarItem{{Label: "File"}, {Label: "Edit"}, {Label: "Help", Disabled: true}},
+		Active:   1,
+		Style:    style,
+		ActiveSt: activeSt,
+		Disabled: disabled,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bar.Left() != "left" || bar.Middle() != "mid" || bar.Right() != "right" {
+		t.Fatalf("segments %q %q %q", bar.Left(), bar.Middle(), bar.Right())
+	}
+	if bar.Active() != 1 {
+		t.Fatalf("active %d", bar.Active())
+	}
+	if bar.Style() != style || bar.ActiveSt() != activeSt || bar.Disabled() != disabled {
+		t.Fatal("styles")
+	}
+	items := bar.Items()
+	if len(items) != 3 || items[0].Label != "File" || !items[2].Disabled {
+		t.Fatalf("items %+v", items)
+	}
+	items[0].Label = "mutated"
+	if bar.Items()[0].Label != "File" {
+		t.Fatal("Items returned the live slice")
+	}
+
+	bar.SetLeft("L2")
+	bar.SetMiddle("M2")
+	bar.SetRight("R2")
+	bar.SetItems([]BarItem{{Label: "View"}, {Label: "Go"}})
+	bar.SetActive(1)
+	if bar.Left() != "L2" || bar.Middle() != "M2" || bar.Right() != "R2" {
+		t.Fatalf("set segments %q %q %q", bar.Left(), bar.Middle(), bar.Right())
+	}
+	if bar.Active() != 1 || len(bar.Items()) != 2 || bar.Items()[1].Label != "Go" {
+		t.Fatalf("set items active=%d items=%+v", bar.Active(), bar.Items())
+	}
+
+	opts := bar.Options()
+	if opts.Left != "L2" || opts.Middle != "M2" || opts.Right != "R2" || opts.Active != 1 {
+		t.Fatalf("options %+v", opts)
+	}
+	if opts.Style != style || opts.ActiveSt != activeSt || opts.Disabled != disabled {
+		t.Fatal("options styles")
+	}
+	opts.Items[0].Label = "changed"
+	if bar.Items()[0].Label != "View" {
+		t.Fatal("Options returned the live items")
+	}
+
+	theme := daifuku.Style{}.WithFG(daifuku.Indexed(daifuku.Black)).WithBG(daifuku.Indexed(daifuku.Cyan))
+	opts = bar.Options()
+	opts.Style = theme
+	opts.ActiveSt = daifuku.Style{}.WithAttr(daifuku.Reverse)
+	opts.Disabled = daifuku.Style{}.WithAttr(daifuku.Dim | daifuku.Reverse)
+	rebuilt, err := NewBar(p, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rebuilt.Left() != bar.Left() || rebuilt.Middle() != bar.Middle() || rebuilt.Right() != bar.Right() {
+		t.Fatal("rebuild segments")
+	}
+	if rebuilt.Active() != bar.Active() {
+		t.Fatalf("rebuild active %d", rebuilt.Active())
+	}
+	got, want := rebuilt.Items(), bar.Items()
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("rebuild items %+v", got)
+	}
+	if rebuilt.Style() != theme {
+		t.Fatal("rebuild theme")
+	}
+
+	var nilBar *Bar
+	if nilBar.Left() != "" || nilBar.Middle() != "" || nilBar.Right() != "" {
+		t.Fatal("nil segments")
+	}
+	if nilBar.Items() != nil || nilBar.Active() != 0 {
+		t.Fatal("nil items")
+	}
+	if opts := nilBar.Options(); opts.Left != "" || opts.Items != nil || opts.Active != 0 {
+		t.Fatal("nil options")
+	}
+}
+
 func TestBarMouseOptIn(t *testing.T) {
 	_, p, _ := openUI(t, 40, 1, false)
 	bar, err := NewBar(p, BarOptions{Items: []BarItem{{Label: "File"}, {Label: "Edit"}}})
