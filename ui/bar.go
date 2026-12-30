@@ -10,16 +10,19 @@ type BarItem struct {
 
 // BarOptions configures a Bar. Left, Middle, and Right are status
 // segments. Items, when set, are drawn after Left and take keyboard
-// focus. A zero Style selects the widget default.
+// focus. A zero Style selects the widget default. Chosen is restored
+// only when HasChosen is true; the zero values leave nothing chosen.
 type BarOptions struct {
-	Left     string
-	Middle   string
-	Right    string
-	Items    []BarItem
-	Active   int
-	Style    daifuku.Style
-	ActiveSt daifuku.Style
-	Disabled daifuku.Style
+	Left      string
+	Middle    string
+	Right     string
+	Items     []BarItem
+	Active    int
+	Chosen    int
+	HasChosen bool
+	Style     daifuku.Style
+	ActiveSt  daifuku.Style
+	Disabled  daifuku.Style
 }
 
 // Bar is a full-width row for a top menu or a bottom status line.
@@ -27,8 +30,9 @@ type BarOptions struct {
 // Draw fills the plane with the bar style, then writes the left, middle,
 // and right segments and any menu items. Left and Right move the active
 // item. Enter or Space chooses it. A click does the same when mouse
-// tracking is on. Left, Middle, Right, Items, Active, and Options read
-// the live state so a caller can rebuild the bar after a theme change.
+// tracking is on. Left, Middle, Right, Items, Active, Chosen, and
+// Options read the live state so a caller can rebuild the bar after a
+// theme change.
 type Bar struct {
 	plane  *daifuku.Plane
 	opts   BarOptions
@@ -55,6 +59,9 @@ func NewBar(plane *daifuku.Plane, opts BarOptions) (*Bar, error) {
 	if len(b.items) > 0 {
 		b.active = clamp(opts.Active, 0, len(b.items)-1)
 		b.skipDisabled(1)
+	}
+	if opts.HasChosen && opts.Chosen >= 0 && opts.Chosen < len(b.items) {
+		b.chosen = opts.Chosen
 	}
 	return b, nil
 }
@@ -162,8 +169,8 @@ func (b *Bar) Disabled() daifuku.Style {
 }
 
 // Options returns a snapshot that rebuilds this bar on a plane.
-// Left, Middle, Right, Items, Active, and the resolved styles are the
-// live values. Chosen is runtime state and is not part of BarOptions.
+// Left, Middle, Right, Items, Active, Chosen, HasChosen, and the
+// resolved styles are the live values.
 func (b *Bar) Options() BarOptions {
 	if b == nil {
 		return BarOptions{}
@@ -171,6 +178,12 @@ func (b *Bar) Options() BarOptions {
 	opts := b.opts
 	opts.Items = append([]BarItem(nil), b.items...)
 	opts.Active = b.active
+	opts.Chosen = 0
+	opts.HasChosen = false
+	if b.chosen >= 0 {
+		opts.Chosen = b.chosen
+		opts.HasChosen = true
+	}
 	return opts
 }
 

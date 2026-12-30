@@ -35,7 +35,7 @@ go run ./examples/demo
 
 `widgets` tours the companion widget set: menu, selectors, reel, tree, tabs, progress bar, plots, reader, a subprocess plane, and a file browser. `[` and `]` change pages. `examples/files` is a standalone directory picker. `Selector.SetItems` replaces a list without dropping a still-present selection, `SelectorOptions.HideBox` draws the list without its own frame, and `FileBrowser.Focus` highlights a named row.
 
-`ui` tours the shared primitives: a titled panel, a menu bar, a status bar, a checklist, a progress bar, buttons, and a modal that remounts on resize. The modal paints a titled panel and exposes an inner content plane. `Bar` getters (`Left`, `Middle`, `Right`, `Items`, `Active`, `Options`) read back the live state so a caller can rebuild the bar after a theme change.
+`ui` tours the shared primitives: a titled panel, a menu bar, a status bar, a checklist, a progress bar, buttons, and a modal that remounts on resize. The modal paints a titled panel and exposes an inner content plane. `Bar` getters (`Left`, `Middle`, `Right`, `Items`, `Active`, `Chosen`, `Options`) read back the live state so a caller can rebuild the bar after a theme change.
 
 `layout` splits a header, sidebar, scrolling log, and status line, then reflows those planes on resize.
 

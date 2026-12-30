@@ -263,6 +263,123 @@ func TestSelectorHideBoxUsesFullArea(t *testing.T) {
 	}
 }
 
+func TestSelectorScrollArrowsLeaveItemText(t *testing.T) {
+	items := []SelectorItem{
+		{Option: "Apple", Desc: "crimson"},
+		{Option: "Berry", Desc: "indigo"},
+		{Option: "Cherry", Desc: "scarlet"},
+		{Option: "Date", Desc: "amber"},
+		{Option: "Elder", Desc: "violet"},
+	}
+
+	_, boxedPlane, _ := openWidgets(t, 24, 8, false)
+	boxed, err := NewSelector(boxedPlane, SelectorOptions{
+		Title:      "Fruit",
+		MaxDisplay: 3,
+		Items:      items,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxed.Draw()
+	itemY, rows, x, iw := boxed.metrics()
+	if !boxed.boxed() {
+		t.Fatal("expected a boxed selector")
+	}
+	if len(items) <= rows {
+		t.Fatalf("boxed list should scroll, rows=%d", rows)
+	}
+	// Inner text still reaches the last inner column; arrows sit on the frame.
+	innerLast := x + iw - 1
+	if cell, ok := boxedPlane.Cell(innerLast, itemY); !ok || cell.Rune == '▼' {
+		t.Fatalf("boxed inner last column %+v ok=%v", cell, ok)
+	}
+	if cell, ok := boxedPlane.Cell(23, itemY+rows-1); !ok || cell.Rune != '▼' {
+		t.Fatalf("boxed down arrow %+v ok=%v\n%s", cell, ok, planeText(boxedPlane))
+	}
+	if !strings.Contains(planeRow(boxedPlane, itemY), "crimson") {
+		t.Fatalf("boxed desc %q", planeRow(boxedPlane, itemY))
+	}
+
+	_, p, _ := openWidgets(t, 20, 6, true)
+	s, err := NewSelector(p, SelectorOptions{
+		Title:      "Fruit",
+		HideBox:    true,
+		MaxDisplay: 3,
+		Items:      items,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Draw()
+	itemY, rows, _, iw = s.metrics()
+	if iw != 20 {
+		t.Fatalf("HideBox metrics width %d", iw)
+	}
+	if len(items) <= rows {
+		t.Fatalf("HideBox list should scroll, rows=%d", rows)
+	}
+	first := planeRow(p, itemY)
+	if !strings.Contains(first, "crimson") {
+		t.Fatalf("HideBox desc covered or truncated away: %q", first)
+	}
+	last, ok := p.Cell(19, itemY+rows-1)
+	if !ok || last.Rune != '▼' {
+		t.Fatalf("HideBox down arrow %+v ok=%v\n%s", last, ok, planeText(p))
+	}
+	descEnd, ok := p.Cell(18, itemY)
+	if !ok || descEnd.Rune != 'n' {
+		t.Fatalf("description should end before the gutter, cell %+v ok=%v row %q", descEnd, ok, first)
+	}
+	gutter, ok := p.Cell(19, itemY)
+	if !ok || gutter.Rune == 'n' {
+		t.Fatalf("gutter still holds description text %+v ok=%v", gutter, ok)
+	}
+
+	s.Offer(keyCode(daifuku.KeyEnd))
+	s.Draw()
+	up, ok := p.Cell(19, itemY)
+	if !ok || up.Rune != '▲' {
+		t.Fatalf("HideBox up arrow %+v ok=%v\n%s", up, ok, planeText(p))
+	}
+	if !strings.Contains(planeText(p), "violet") {
+		t.Fatalf("scrolled HideBox lost last description\n%s", planeText(p))
+	}
+	lastDesc := planeRow(p, itemY+rows-1)
+	if !strings.Contains(lastDesc, "violet") {
+		t.Fatalf("last visible desc %q", lastDesc)
+	}
+
+	if !s.Offer(mouseAt(19, itemY, daifuku.ButtonLeft, daifuku.MousePress)) {
+		t.Fatal("HideBox up arrow click")
+	}
+	if got, _ := s.Selected(); got.Option != "Date" {
+		t.Fatalf("arrow selected %s", got.Option)
+	}
+
+	_, fit, _ := openWidgets(t, 20, 8, false)
+	short, err := NewSelector(fit, SelectorOptions{
+		HideBox: true,
+		Items:   items[:2],
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	short.Draw()
+	fitY, fitRows, _, _ := short.metrics()
+	if len(items[:2]) > fitRows {
+		t.Fatal("short list should not scroll")
+	}
+	fitRow := planeRow(fit, fitY)
+	if !strings.Contains(fitRow, "crimson") {
+		t.Fatalf("non-scrolling HideBox desc %q", fitRow)
+	}
+	end, ok := fit.Cell(19, fitY)
+	if !ok || end.Rune != 'n' {
+		t.Fatalf("non-scrolling HideBox should use the last column, cell %+v ok=%v row %q", end, ok, fitRow)
+	}
+}
+
 func TestSelectorIgnoresMouseWhenDisabled(t *testing.T) {
 	_, p, _ := openWidgets(t, 24, 10, false)
 	s, err := NewSelector(p, sampleSelector())

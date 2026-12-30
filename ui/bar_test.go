@@ -134,6 +134,17 @@ func TestBarGettersAndRebuild(t *testing.T) {
 		t.Fatal("Options returned the live items")
 	}
 
+	if opts := bar.Options(); opts.HasChosen {
+		t.Fatal("fresh Options reported a choice")
+	}
+	bar.Offer(keyCode(daifuku.KeyEnter))
+	if got, ok := bar.Chosen(); !ok || got != 1 {
+		t.Fatalf("chosen %d %v", got, ok)
+	}
+	if opts := bar.Options(); !opts.HasChosen || opts.Chosen != 1 {
+		t.Fatalf("options chosen %+v", opts)
+	}
+
 	theme := daifuku.Style{}.WithFG(daifuku.Indexed(daifuku.Black)).WithBG(daifuku.Indexed(daifuku.Cyan))
 	opts = bar.Options()
 	opts.Style = theme
@@ -148,6 +159,9 @@ func TestBarGettersAndRebuild(t *testing.T) {
 	}
 	if rebuilt.Active() != bar.Active() {
 		t.Fatalf("rebuild active %d", rebuilt.Active())
+	}
+	if got, ok := rebuilt.Chosen(); !ok || got != 1 {
+		t.Fatalf("rebuild chosen %d %v", got, ok)
 	}
 	got, want := rebuilt.Items(), bar.Items()
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
@@ -164,8 +178,37 @@ func TestBarGettersAndRebuild(t *testing.T) {
 	if nilBar.Items() != nil || nilBar.Active() != 0 {
 		t.Fatal("nil items")
 	}
-	if opts := nilBar.Options(); opts.Left != "" || opts.Items != nil || opts.Active != 0 {
+	if opts := nilBar.Options(); opts.Left != "" || opts.Items != nil || opts.Active != 0 || opts.HasChosen {
 		t.Fatal("nil options")
+	}
+}
+
+func TestBarOptionsRestoresChosen(t *testing.T) {
+	_, p, _ := openUI(t, 40, 1, false)
+	items := []BarItem{{Label: "File"}, {Label: "Edit"}, {Label: "Help"}}
+
+	fresh, err := NewBar(p, BarOptions{Items: items, Chosen: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fresh.Chosen(); ok {
+		t.Fatal("Chosen without HasChosen should stay unset")
+	}
+
+	zero, err := NewBar(p, BarOptions{Items: items, HasChosen: true, Chosen: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := zero.Chosen(); !ok || got != 0 {
+		t.Fatalf("restore item 0: %d %v", got, ok)
+	}
+
+	bad, err := NewBar(p, BarOptions{Items: items, HasChosen: true, Chosen: 9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := bad.Chosen(); ok {
+		t.Fatal("out-of-range Chosen should stay unset")
 	}
 }
 

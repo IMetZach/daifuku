@@ -12,7 +12,7 @@ These primitives are independent of the notcurses-style set in [Widgets](widgets
 
 `Bar` fills one row. `Left`, `Middle`, and `Right` are status segments. `Items` are interactive labels with an active highlight. Left and Right move, Enter or Space chooses, and a click does the same when mouse tracking is on. Use one bar for a top menu and another for a bottom status line.
 
-`Left()`, `Middle()`, `Right()`, `Items()`, and `Active()` read the live segments, labels, and highlight. `Style()`, `ActiveSt()`, and `Disabled()` return the resolved styles. `Options()` is a snapshot a caller can pass to `NewBar` after a theme change, replacing the style fields and keeping the same text, items, and active index.
+`Left()`, `Middle()`, `Right()`, `Items()`, `Active()`, and `Chosen()` read the live segments, labels, highlight, and last activated item. `Style()`, `ActiveSt()`, and `Disabled()` return the resolved styles. `Options()` is a snapshot a caller can pass to `NewBar` after a theme change, replacing the style fields and keeping the same text, items, active index, and choice. `HasChosen` is false until an item has been activated; the zero values leave nothing chosen.
 
 ## ProgressBar
 
