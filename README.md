@@ -13,6 +13,7 @@ A pure Go, cgo-free terminal UI library. Daifuku is named after [daifuku mochi](
 - [Graphics](docs/graphics.md) (Kitty, Sixel, iTerm2, text blitters)
 - [Compatibility](docs/compatibility.md)
 - [Architecture](docs/architecture.md)
+- [Changelog](CHANGELOG.md)
 
 `CGO_ENABLED` stays `0`. The module does not import C.
 

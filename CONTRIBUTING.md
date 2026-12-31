@@ -98,6 +98,16 @@ The research notes describe three layers. This is the plan, and how much of it e
 
 Until a probe is checked in, treat the matrix as literature. `examples/demo` is the manual harness: it shows the detected profile and logs keys, mouse, paste, focus, and resize.
 
+## Changelog
+
+`CHANGELOG.md` is a running log. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): an `## [Unreleased]` section at the top, a dated heading for every tagged version newest first, Added/Changed/Deprecated/Removed/Fixed/Security groups as applicable, and compare links at the bottom.
+
+Every pull request that changes user-visible behavior, the public API, or notable project docs adds a bullet under Unreleased. Keep the existing file and keep older version sections.
+
+A release moves those Unreleased entries under a new `## [vX.Y.Z] - YYYY-MM-DD` heading, leaves Unreleased in place for the next cycle, and updates the compare links. GitHub release notes can copy that version section. `CHANGELOG.md` remains the running log.
+
+No workflow or script currently writes `CHANGELOG.md`. If one is added later, it keeps the running log and every earlier version.
+
 ## Commit and review
 
 Prefer a short subject line and a body that says what changed for a caller. The PR description should name API and behavior changes, not only the files touched.
